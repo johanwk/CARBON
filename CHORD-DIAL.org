@@ -1,0 +1,112 @@
+#+TITLE: Chord dial -- sounding-note visualisation (post-1.39)
+
+* Idea
+A read-only overview that shows the notes /currently sounding/ on the
+selected track. It was inspired by the Elektrofon note circle and by
+Rhythm Necklace.
+
+* Decisions
+1. Always 12 dots on a circle, one per pitch class. Notes outside the
+   current scale are shaded (dim). With a Chromatic scale, all 12 are lit.
+2. The current root (=outproc current_root[track]=) sits at 12 o'clock.
+   The other notes go clockwise in semitones: slot = (pc - root + 12) % 12.
+3. There are no clock hands. A sounding note fills its dot with a colour.
+4. Colours
+   - CV track: one colour per CV output A-D (from =cvstate.out_note= plus gate).
+   - MIDI track: one track colour.
+5. Opened with a long press, as a new =GUI_OVERVIEW_*=. The dial is
+   drawn in a square area in the middle of the screen. Above it is a
+   strip showing the current 8 steps, drawn like the standard grid, so
+   you can see where you are in the 8x8 grid.
+6. Target: after 1.39. 1.39 stays as it is.
+
+* Octave labelling (open)
+The same pitch class often sounds in several octaves at once, for
+example root doubled or Chord spread over its range. Options:
+- A. Print the lowest octave number in the dot. Add a small "+" when
+  more octaves sound.
+- B. Print all octaves, stacked small, e.g. "3 4" (fits two at most
+  in an r=14 dot with a 5x7 font).
+- C. Split the dot into segments, one colour per CV output. Show the
+  octave on hover/step edit only.
+- D. Concentric rings: radius depends on octave (e.g. 3 rings for
+  octaves 2-4+). The pitch class stays on the same angle. Octave
+  becomes position, not text.
+Leaning: A for MIDI. For CV, show the CV output letter/colour first
+and the octave second. Decide after a mock-up SVG.
+
+* Layout sketch (320 wide)
+- Top strip: 8 step cells for the playing row, playhead highlighted.
+- Square 320x320: circle radius ~120, dot radius ~14, centre label
+  showing root + scale name (e.g. "D Dorian").
+- Remaining area: legend of CV outputs A-D with note names.
+
+* Implementation notes
+- Data getters (read-only, polled at GUI refresh):
+  - =outproc_get_sounding(track, pcs/octaves...)=, =outproc_get_root_scale(track, ...)=
+  - =cvproc_get_out(out, &note, &gate)=
+- Drawing: filled disc = horizontal strips via =gfx_fill_rect=. A
+  12-entry (x,y) table goes in flash. Only dots that changed get
+  redrawn (keep the last-drawn state, < 100 bytes RAM).
+- The SVG doc renderer and remote-LCD sysex need the same disc primitive.
+- Estimated cost: < 100 B RAM, ~1-3 KB flash.
+
+* Chord naming
+Automatic naming of the sounding notes is feasible and cheap. The
+hard part is choosing between valid names, not the calculation.
+
+** Algorithm
+1. Reduce the notes to a 12-bit pitch-class mask (ignore octaves);
+   also record the lowest note (bass).
+2. For each sounding pitch class as candidate root, rotate the mask
+   so that root = 0 and compare with a table of ~30-40 shapes (maj,
+   min, dim, aug, sus2, sus4, 6, m6, 7, maj7, m7, m7b5, dim7, add9,
+   9, ...).
+3. Score: exact match best; missing 5th allowed, missing 3rd
+   penalised; unexplained extra notes penalised.
+4. Take the best score and format the name; if root != bass use slash
+   notation ("C/E").
+- Cost: < 1 KB flash (table + name fragments), a few hundred integer
+  compares. Rerun only when the pitch-class set changes.
+
+** Ambiguity
+| Notes        | Valid names                                |
+|--------------+--------------------------------------------|
+| C E G A      | C6 or Am7/C                                |
+| C D G        | Csus2 or Gsus4/C                           |
+| C Eb Gb A    | Cdim7 / Ebdim7 / Gbdim7 / Adim7 (symmetric) |
+| C E G#       | Caug / Eaug / G#aug (symmetric)            |
+| two notes    | an interval, not a chord                   |
+| C E G B D F# | Cmaj9#11, or a polychord                   |
+
+Tie-breakers, in order:
+1. Bass note: prefer the candidate root equal to the lowest note
+   (C6 when C is lowest, Am7 when A is lowest).
+2. Key context: prefer roots in the current scale
+   (=current_root= + tonality); on a tie, prefer the key root
+   (e.g. Bdim7 in C minor).
+3. Simplicity: triad before seventh before extended chord.
+
+** Display
+- Show a single name. Optionally append a small "~" when the
+  runner-up scored nearly as well.
+- Two notes: show the interval ("P5", "m3") or nothing.
+- No good match: show nothing rather than a wrong name.
+
+** Arpeggios
+An arp sounds one note at a time, so naming the instantaneous set is
+useless. Two complementary approaches:
+- Per-step accumulation: name the union of notes played during the
+  current step (or arp cycle). The dial uses the same window, so dots
+  fade at step boundaries instead of flickering. This is the general
+  solution.
+- Source chord: for Arp Speed Chord and multi-slot steps, name the
+  pre-arp notes. More precise, but reads engine state instead of
+  outproc's sounding list.
+
+** Limits (for the user guide)
+- CV: max 4 notes, so names stop at sevenths plus some added-note
+  chords.
+- MIDI: large clusters may get odd names; acceptable for eye candy.
+- No harmonic history: no functional analysis (e.g. V7 vs
+  substitution). Out of scope.

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CHORD-DIAL mock-up 2: MIDI track, C Major, C3 E3 G3 B3 C4 + F#4 (chromatic).
+     Octave option A: lowest octave, "+" if the note also sounds higher.
+     320x480 portrait screen. Static illustration only. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480" viewBox="0 0 320 480"
+     font-family="monospace">
+  <style>
+    .bg   { fill:#000; }
+    .cell { fill:#181818; stroke:#444; stroke-width:1; }
+    .play { fill:#303030; stroke:#ccc; stroke-width:2; }
+    .stk  { fill:#f93; }
+    .ring { fill:none; stroke:#222; stroke-width:1; }
+    .in   { fill:#111; stroke:#999; stroke-width:2; }
+    .out  { fill:#0a0a0a; stroke:#333; stroke-width:1; }
+    .on   { fill:#f93; }
+    .nm   { fill:#bbb; font-size:12px; text-anchor:middle; dominant-baseline:central; }
+    .nmo  { fill:#555; font-size:12px; text-anchor:middle; dominant-baseline:central; }
+    .oct  { fill:#000; font-size:13px; font-weight:bold; text-anchor:middle; dominant-baseline:central; }
+    .ctr  { fill:#ddd; font-size:18px; text-anchor:middle; }
+    .sub  { fill:#888; font-size:12px; text-anchor:middle; }
+    .lg   { fill:#ccc; font-size:12px; }
+  </style>
+  <rect class="bg" width="320" height="480"/>
+
+  <!-- Top strip: current 8 steps, step 2 playing -->
+  <rect class="cell" x="0"   y="2" width="40" height="34"/>
+  <rect class="play" x="40"  y="2" width="40" height="34"/>
+  <rect class="cell" x="80"  y="2" width="40" height="34"/>
+  <rect class="cell" x="120" y="2" width="40" height="34"/>
+  <rect class="cell" x="160" y="2" width="40" height="34"/>
+  <rect class="cell" x="200" y="2" width="40" height="34"/>
+  <rect class="cell" x="240" y="2" width="40" height="34"/>
+  <rect class="cell" x="280" y="2" width="40" height="34"/>
+  <rect class="stk" x="6"   y="26" width="28" height="3"/>
+  <rect class="stk" x="46"  y="28" width="28" height="3"/>
+  <rect class="stk" x="46"  y="21" width="28" height="3"/>
+  <rect class="stk" x="46"  y="14" width="28" height="3"/>
+  <rect class="stk" x="46"  y="8"  width="28" height="3"/>
+  <rect class="stk" x="126" y="18" width="28" height="3"/>
+  <rect class="stk" x="206" y="22" width="28" height="3"/>
+  <rect class="stk" x="206" y="12" width="28" height="3"/>
+
+  <!-- Dial: root C at 12 o'clock -->
+  <circle class="ring" cx="160" cy="200" r="120"/>
+
+  <!-- 0 C root: C3 and C4 -> "3+" -->
+  <circle class="on" cx="160" cy="80" r="14" stroke="#fff" stroke-width="2"/>
+  <text class="oct" x="160" y="80">3+</text>
+  <circle class="out" cx="220" cy="96"  r="14"/>              <!-- C# -->
+  <circle class="in"  cx="264" cy="140" r="14"/>              <!-- D  -->
+  <circle class="out" cx="280" cy="200" r="14"/>              <!-- D# -->
+  <circle class="on"  cx="264" cy="260" r="14"/>              <!-- E3 -->
+  <text class="oct" x="264" y="260">3</text>
+  <circle class="in"  cx="220" cy="304" r="14"/>              <!-- F  -->
+  <!-- F# out of scale but sounding: dashed outline marks chromatic -->
+  <circle class="on" cx="160" cy="320" r="14" stroke="#f33" stroke-width="2" stroke-dasharray="4 3"/>
+  <text class="oct" x="160" y="320">4</text>
+  <circle class="on"  cx="100" cy="304" r="14"/>              <!-- G3 -->
+  <text class="oct" x="100" y="304">3</text>
+  <circle class="out" cx="56"  cy="260" r="14"/>              <!-- G# -->
+  <circle class="in"  cx="40"  cy="200" r="14"/>              <!-- A  -->
+  <circle class="out" cx="56"  cy="140" r="14"/>              <!-- A# -->
+  <circle class="on"  cx="100" cy="96"  r="14"/>              <!-- B3 -->
+  <text class="oct" x="100" y="96">3</text>
+
+  <text class="nm"  x="160" y="52">C</text>
+  <text class="nmo" x="234" y="72">C#</text>
+  <text class="nm"  x="288" y="126">D</text>
+  <text class="nmo" x="308" y="200">D#</text>
+  <text class="nm"  x="288" y="274">E</text>
+  <text class="nm"  x="234" y="328">F</text>
+  <text class="nmo" x="160" y="348">F#</text>
+  <text class="nm"  x="86"  y="328">G</text>
+  <text class="nmo" x="32"  y="274">G#</text>
+  <text class="nm"  x="12"  y="200">A</text>
+  <text class="nmo" x="32"  y="126">A#</text>
+  <text class="nm"  x="86"  y="72">B</text>
+
+  <text class="ctr" x="160" y="196">C Major</text>
+  <text class="sub" x="160" y="216">Track 1  MIDI ch 2</text>
+
+  <!-- Legend -->
+  <line x1="0" y1="368" x2="320" y2="368" stroke="#333"/>
+  <circle cx="20" cy="392" r="7" class="on"/>
+  <text class="lg" x="34" y="396">sounding (n = lowest octave, + = more)</text>
+  <circle cx="20" cy="420" r="7" class="in"/>
+  <text class="lg" x="34" y="424">in scale</text>
+  <circle cx="180" cy="420" r="7" class="out"/>
+  <text class="lg" x="194" y="424">not in scale</text>
+  <text class="sub" x="160" y="460">Step 2/16   Cmaj7#11</text>
+</svg>
