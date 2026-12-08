@@ -25,6 +25,7 @@
 #include "seq_engine.h"
 #include "arp.h"
 #include "clock_out.h"
+#include "root_out.h"
 #include "metronome.h"
 #include "outproc.h"
 #include "pattern.h"
@@ -103,6 +104,7 @@ void seq_ctrl_rt_task(void) {
             midi_clock_timer_task();  // all music timing starts here
             seq_engine_timer_task();  // must run after clock for correct timing
             clock_out_timer_task();  // runs separately from sequencer due to straight time
+            root_out_timer_task();  // effective key root to MIDI / CV
             // Help is a view, not an edit-mode transition. Preserve editor timeouts.
             if(!gui_clock_help_active()) {
                 pattern_edit_timer_task();

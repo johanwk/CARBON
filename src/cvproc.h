@@ -70,6 +70,13 @@ void cvproc_set_cvcal(int out, int scale);
 // set the offset for an output
 void cvproc_set_cvoffset(int out, int offset);
 
+// Root out: reserve one CV output (0-3, -1 none). Song routing is then
+// ignored on that output's CV and gate.
+void cvproc_set_reserved_out(int out);
+// Root out on the reserved output: if set, CV = C4 + semis (1V/oct with the
+// output's scaling, cal and offset; C4 = 0 V); gate on/off.
+void cvproc_root_out(int out, int set, int semis, int gate);
+
 #endif
 
 

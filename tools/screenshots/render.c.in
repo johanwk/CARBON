@@ -213,6 +213,12 @@ int song_get_cvgate_pair_mode(int p) { return 0; } int song_get_cvgate_pairs(voi
 int song_get_euclidean_density(int s,int t) { return fx_euc && !t ? fx_density : 100; }
 void song_set_euclidean_density(int s,int t,int d) {}
 int seq_engine_get_rec_timing(void) { return 0; } void seq_engine_set_rec_timing(int m) {}
+int root_out_get_port(void){return -1;} void root_out_set_port(int p){}
+int root_out_get_channel(void){return 14;} void root_out_set_channel(int c){}
+int root_out_get_base(void){return 60;} void root_out_set_base(int b){}
+int root_out_get_cv_jack(void){return -1;} void root_out_set_cv_jack(int j){}
+int root_out_get_retrig(void){return 0;} void root_out_set_retrig(int r){}
+int root_out_pack(void){return 0;} void root_out_unpack(int w){}
 int song_get_euclidean_rotation(int s,int t) { return fx_euc && !t ? fx_rotation : 0; }
 int song_get_gate_time(int s,int t) { return 0x80; }
 int song_get_key_split(int t) { return 0; } int song_get_key_velocity_scale(void) { return 0; }

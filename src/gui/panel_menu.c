@@ -27,6 +27,7 @@
 #include "../seq/scale.h"
 #include "../seq/seq_ctrl.h"
 #include "../seq/seq_engine.h"
+#include "../seq/root_out.h"
 #include "../seq/song.h"
 #include "../util/log.h"
 #include "../util/panel_utils.h"
@@ -537,10 +538,12 @@ void panel_menu_handle_state_change(int event_type, int *data, int data_len) {
         case SCE_CONFIG_LOADED:
             panel_menu_set_timeout(config_store_get_val(CONFIG_STORE_MENU_TIMEOUT));
             seq_engine_set_rec_timing(config_store_get_val(CONFIG_STORE_REC_TIMING));
+            root_out_unpack(config_store_get_val(CONFIG_STORE_ROOT_OUT));
             break;
         case SCE_CONFIG_CLEARED:
             panel_menu_set_timeout(PANEL_MENU_TIMEOUT_DEFAULT);
             seq_engine_set_rec_timing(SEQ_REC_TIMING_STEP);
+            root_out_unpack(0);
             break;
         default:
             break;
@@ -1165,6 +1168,38 @@ static void panel_menu_sys_row(int item, struct clock_menu_row *row) {
             }
             snprintf(row->value,sizeof(row->value),"%s",tempstr);
             break;
+        case PANEL_MENU_SYS_ROOT_PORT: {
+            int port = root_out_get_port();
+            snprintf(row->subtitle,sizeof(row->subtitle),"%s","Root Out (key root)");
+            snprintf(row->name,sizeof(row->name),"%s","Root MIDI");
+            snprintf(row->value,sizeof(row->value),"%s",
+                port == MIDI_PORT_DIN1_OUT ? "DIN1" : port == MIDI_PORT_DIN2_OUT ? "DIN2" :
+                port == MIDI_PORT_USB_HOST_OUT ? "USBHOST" : port == MIDI_PORT_USB_DEV_OUT1 ? "USBDEV" : "Off");
+            break;
+        }
+        case PANEL_MENU_SYS_ROOT_CHAN:
+            snprintf(row->subtitle,sizeof(row->subtitle),"%s","Root Out (key root)");
+            snprintf(row->name,sizeof(row->name),"%s","Root Chan");
+            snprintf(row->value,sizeof(row->value),"%d",root_out_get_channel()+1);
+            break;
+        case PANEL_MENU_SYS_ROOT_OCTAVE:
+            snprintf(row->subtitle,sizeof(row->subtitle),"%s","Root Out (key root)");
+            snprintf(row->name,sizeof(row->name),"%s","Root Octave");
+            snprintf(row->value,sizeof(row->value),"C%d (%d)",root_out_get_base()/12-1,root_out_get_base());
+            break;
+        case PANEL_MENU_SYS_ROOT_CV: {
+            int jack = root_out_get_cv_jack();
+            snprintf(row->subtitle,sizeof(row->subtitle),"%s","Root Out (key root)");
+            snprintf(row->name,sizeof(row->name),"%s","Root CV");
+            if(jack < 0) snprintf(row->value,sizeof(row->value),"%s","Off");
+            else snprintf(row->value,sizeof(row->value),"CV %c",'A'+jack);
+            break;
+        }
+        case PANEL_MENU_SYS_ROOT_RETRIG:
+            snprintf(row->subtitle,sizeof(row->subtitle),"%s","Root Out (key root)");
+            snprintf(row->name,sizeof(row->name),"%s","Root Retrig");
+            snprintf(row->value,sizeof(row->value),"%s",root_out_get_retrig() ? "On" : "Off");
+            break;
         case PANEL_MENU_SYS_REC_TIMING: {
             static const char *const names[] = {"Step", "Fine"};
             snprintf(row->subtitle,sizeof(row->subtitle),"%s","Live Recording");
@@ -1584,6 +1619,31 @@ static void panel_menu_edit_sys_item(int item,int change) {
                 (change * 1000),
                 PANEL_MENU_TIMEOUT_MIN, PANEL_MENU_TIMEOUT_MAX));
             break;
+        case PANEL_MENU_SYS_ROOT_PORT: {
+            static const int ports[5] = {SONG_PORT_DISABLE, MIDI_PORT_DIN1_OUT, MIDI_PORT_DIN2_OUT,
+                MIDI_PORT_USB_HOST_OUT, MIDI_PORT_USB_DEV_OUT1};
+            int i = 0;
+            while(i < 4 && ports[i] != root_out_get_port()) i++;
+            root_out_set_port(ports[seq_utils_clamp(i + change, 0, 4)]);
+            config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
+            break;
+        }
+        case PANEL_MENU_SYS_ROOT_CHAN:
+            root_out_set_channel(seq_utils_clamp(root_out_get_channel() + change, 0, 15));
+            config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
+            break;
+        case PANEL_MENU_SYS_ROOT_OCTAVE:
+            root_out_set_base(seq_utils_clamp(root_out_get_base() + change * 12, 0, 120));
+            config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
+            break;
+        case PANEL_MENU_SYS_ROOT_CV:
+            root_out_set_cv_jack(seq_utils_clamp(root_out_get_cv_jack() + change, -1, 3));
+            config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
+            break;
+        case PANEL_MENU_SYS_ROOT_RETRIG:
+            root_out_set_retrig(seq_utils_clamp(root_out_get_retrig() + change, 0, 1));
+            config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
+            break;
         case PANEL_MENU_SYS_REC_TIMING:
             seq_engine_set_rec_timing(seq_utils_clamp(seq_engine_get_rec_timing() + change,
                 SEQ_REC_TIMING_STEP, SEQ_REC_TIMING_MAX));
@@ -1724,6 +1784,11 @@ const char *panel_menu_overview_help(int mode,int item,int line) {
         if(item<=PANEL_MENU_SYS_CV_SCALING4) return line?"Match the connected synth.":"Song CV voltage scaling.";
         if(item<=PANEL_MENU_SYS_CVCAL4) return line?"Use a meter; changes pitch.":"Song CV span calibration.";
         if(item<=PANEL_MENU_SYS_CVOFFSET4) return line?"Use a meter; changes pitch.":"Song CV output offset.";
+        if(item==PANEL_MENU_SYS_ROOT_PORT) return line?"Held note; Off = no MIDI.":"Key root out: MIDI port.";
+        if(item==PANEL_MENU_SYS_ROOT_CHAN) return line?"Keep free of track notes.":"Key root out: MIDI channel.";
+        if(item==PANEL_MENU_SYS_ROOT_OCTAVE) return line?"C4 (60) = many synths' C3.":"Octave of the root note.";
+        if(item==PANEL_MENU_SYS_ROOT_CV) return line?"F#..F = -0.5..+0.42 V.":"Root CV pair (takes it over).";
+        if(item==PANEL_MENU_SYS_ROOT_RETRIG) return line?"Short gate low on change.":"Retrigger root gate.";
         if(item==PANEL_MENU_SYS_REC_TIMING) return line?"Fine: in-step delay 1/8-7/8.":"Live rec: Step snaps to grid.";
         return line?"Global preference, not song.":"Menu/editor inactivity limit.";
     }

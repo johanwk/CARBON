@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Root out: state machine, nearest CV mapping, MIDI order, settings and
+ * the cvproc output reservation. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "../src/cvproc.c"
+#define MIDI_STREAM_CCM
+#if defined(__clang__)
+#pragma clang diagnostic ignored "-Wconstant-logical-operand"
+#endif
+#include "../src/midi/midi_stream.c"
+#include "../src/seq/root_out.c"
+static int dac[4], gates[4];
+float midi_clock_get_tempo(void) { return 120; }
+void analog_out_set_cv(int out, int value) { assert(out>=0 && out<4); dac[out]=value; }
+void analog_out_set_gate(int out, int gate) { assert(out>=0 && out<4); gates[out]=gate; }
+void log_error(char *fmt, ...) {}
+void log_warn(char *fmt, ...) {}
+static int running, eff_root = 0;
+int seq_ctrl_get_run_state(void) { return running; }
+int seq_engine_get_current_scene(void) { return 0; }
+int seq_engine_get_effective_root(int scene) { return eff_root; }
+static int drain(int port, struct midi_msg *out, int max) {
+    int n=0; struct midi_msg m;
+    while(midi_stream_data_available(port)) { midi_stream_receive_msg(port,&m); if(n<max) out[n]=m; n++; }
+    return n;
+}
+int main(void) {
+    /* nearest mapping: F#..F = -6..+5 */
+    static const int want[12]={0,1,2,3,4,5,-6,-5,-4,-3,-2,-1};
+    for(int r=0;r<12;r++) assert(root_out_cv_semis(r)==want[r]);
+    assert(root_out_midi_note(60,0)==60 && root_out_midi_note(60,11)==71 && root_out_midi_note(48,9)==57);
+    assert(root_out_midi_note(120,11)==127);
+    /* state machine: on change new on, old off; retrig low for 5 ms */
+    struct root_out s={-1,0};
+    struct root_out_action a=root_out_update(&s,0,60,1);
+    assert(a.midi_on==60 && a.midi_off==-1 && a.cv_set && a.cv_semis==0 && a.gate);
+    a=root_out_update(&s,0,60,1);assert(a.midi_on==-1 && !a.cv_set && a.gate);
+    a=root_out_update(&s,7,60,1);
+    assert(a.midi_on==67 && a.midi_off==60 && a.cv_semis==-5 && !a.gate);
+    for(int ms=0;ms<3;ms++) assert(!root_out_update(&s,7,60,1).gate);
+    assert(root_out_update(&s,7,60,1).gate);                     /* 5 ms total */
+    a=root_out_update(&s,2,60,0);assert(a.gate && a.cv_semis==2);  /* no retrig */
+    a=root_out_update(&s,-1,60,0);assert(a.midi_off==62 && a.midi_on==-1 && !a.gate);
+    /* firmware: defaults off; settings pack/unpack */
+    midi_stream_init(); memset(&cvstate,0,sizeof(cvstate)); cvproc_init();
+    root_out_unpack(-1);
+    assert(root_out_get_port()==SONG_PORT_DISABLE && root_out_get_channel()==14);
+    assert(root_out_get_base()==60 && root_out_get_cv_jack()==-1 && !root_out_get_retrig());
+    root_out_set_port(MIDI_PORT_DIN1_OUT);root_out_set_base(48);root_out_set_cv_jack(3);root_out_set_retrig(1);
+    int w=root_out_pack();
+    root_out_unpack(0);assert(root_out_get_port()==SONG_PORT_DISABLE && root_out_get_cv_jack()==-1);
+    root_out_unpack(w);
+    assert(root_out_get_port()==MIDI_PORT_DIN1_OUT && root_out_get_base()==48);
+    assert(root_out_get_cv_jack()==3 && root_out_get_retrig() && root_out_get_channel()==14);
+    root_out_set_base(50);assert(root_out_get_base()==60);         /* not an octave: default */
+    root_out_set_base(48);
+    /* stopped: nothing */
+    struct midi_msg m[8]; running=0; root_out_timer_task();
+    assert(!drain(MIDI_PORT_DIN1_OUT,m,8) && !gates[3]);
+    /* running, root D (2): note D3 = 50 on ch15; CV = C4+2 semis, gate high */
+    running=1; eff_root=2; root_out_timer_task();
+    assert(drain(MIDI_PORT_DIN1_OUT,m,8)==1 && (m[0].status&0xf0)==MIDI_NOTE_ON && (m[0].status&15)==14 && m[0].data0==50);
+    assert(gates[3] && dac[3]==cvstate.cvproc_scale[3][62]);
+    /* Hrm/scene root to A (9 -> -3): new note before old note-off, retrig */
+    eff_root=9; root_out_timer_task();
+    assert(drain(MIDI_PORT_DIN1_OUT,m,8)==2 && (m[0].status&0xf0)==MIDI_NOTE_ON && m[0].data0==57);
+    assert((m[1].status&0xf0)==MIDI_NOTE_OFF && m[1].data0==50);
+    assert(dac[3]==cvstate.cvproc_scale[3][57] && !gates[3]);
+    for(int ms=0;ms<5;ms++) root_out_timer_task();
+    assert(gates[3]);
+    /* song routing never writes the reserved jack */
+    int keep=dac[3];
+    struct midi_msg n={.port=MIDI_PORT_CV_OUT,.status=MIDI_NOTE_ON|3,.len=3,.data0=72,.data1=100};
+    midi_stream_send_msg(&n); cvproc_timer_task();
+    assert(dac[3]==keep && gates[3]);
+    n.status=MIDI_NOTE_ON|2; midi_stream_send_msg(&n); cvproc_timer_task();
+    assert(gates[2]);                                              /* other pairs still play */
+    /* Root Off / stop: note off and gate low */
+    eff_root=-1; root_out_timer_task();
+    assert(drain(MIDI_PORT_DIN1_OUT,m,8)==1 && (m[0].status&0xf0)==MIDI_NOTE_OFF && m[0].data0==57 && !gates[3]);
+    eff_root=4; root_out_timer_task(); drain(MIDI_PORT_DIN1_OUT,m,8);
+    running=0; root_out_timer_task();
+    assert(drain(MIDI_PORT_DIN1_OUT,m,8)==1 && (m[0].status&0xf0)==MIDI_NOTE_OFF && !gates[3]);
+    /* changing a setting releases with the old settings */
+    running=1; root_out_timer_task(); drain(MIDI_PORT_DIN1_OUT,m,8);
+    root_out_set_port(MIDI_PORT_DIN2_OUT);
+    assert(drain(MIDI_PORT_DIN1_OUT,m,8)==1 && (m[0].status&0xf0)==MIDI_NOTE_OFF);
+    root_out_timer_task(); assert(drain(MIDI_PORT_DIN2_OUT,m,8)==1);
+    /* releasing the jack returns it to song routing */
+    root_out_set_cv_jack(-1); n.status=MIDI_NOTE_ON|3; n.data0=60; midi_stream_send_msg(&n); cvproc_timer_task();
+    assert(dac[3]==cvstate.cvproc_scale[3][60] && gates[3]);
+    printf("root out tests passed\n");
+    return 0;
+}

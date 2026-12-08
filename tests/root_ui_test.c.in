@@ -99,6 +99,13 @@ int song_get_cvcal(int pair) {return 100+pair;}
 int song_get_cvoffset(int pair) {return pair;}
 static int cfg_rec_timing=-1;
 void config_store_set_val(int32_t addr,int32_t val) {if(addr==CONFIG_STORE_REC_TIMING) cfg_rec_timing=val;}
+static int ro_port_ui=-1,ro_chan_ui=14,ro_base_ui=60,ro_jack_ui=-1,ro_retrig_ui,ro_packs;
+int root_out_get_port(void){return ro_port_ui;} void root_out_set_port(int p){ro_port_ui=p;}
+int root_out_get_channel(void){return ro_chan_ui;} void root_out_set_channel(int c){ro_chan_ui=c;}
+int root_out_get_base(void){return ro_base_ui;} void root_out_set_base(int b){ro_base_ui=b;}
+int root_out_get_cv_jack(void){return ro_jack_ui;} void root_out_set_cv_jack(int j){ro_jack_ui=j;}
+int root_out_get_retrig(void){return ro_retrig_ui;} void root_out_set_retrig(int r){ro_retrig_ui=r;}
+int root_out_pack(void){return ++ro_packs;} void root_out_unpack(int w){}
 static int rec_timing_ui;
 int seq_engine_get_rec_timing(void) {return rec_timing_ui;}
 void seq_engine_set_rec_timing(int m) {rec_timing_ui=m;}
@@ -409,6 +416,36 @@ static void test_rec_timing_menu(void) {
     assert(rec_timing_ui==1);                 /* clamps at Fine */
     panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_REC_TIMING,-9);assert(rec_timing_ui==0);
 }
+static void test_root_out_menu(void) {
+    struct clock_menu_row row;
+    static const int items[5]={PANEL_MENU_SYS_ROOT_PORT,PANEL_MENU_SYS_ROOT_CHAN,PANEL_MENU_SYS_ROOT_OCTAVE,
+        PANEL_MENU_SYS_ROOT_CV,PANEL_MENU_SYS_ROOT_RETRIG};
+    for(int i=0;i<5;i++) {
+        panel_menu_sys_row(items[i],&row);
+        assert(*row.name && strlen(row.value)<=13 && strlen(row.subtitle)<=28);
+        for(int l=0;l<2;l++) assert(strlen(panel_menu_overview_help(PANEL_MENU_SYS,items[i],l))<=29);
+    }
+    panel_menu_sys_row(PANEL_MENU_SYS_ROOT_PORT,&row);assert(!strcmp(row.value,"Off"));
+    int packs=ro_packs;
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_PORT,1);
+    assert(ro_port_ui==MIDI_PORT_DIN1_OUT && ro_packs==packs+1);
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_PORT,9);
+    assert(ro_port_ui==MIDI_PORT_USB_DEV_OUT1);
+    panel_menu_sys_row(PANEL_MENU_SYS_ROOT_PORT,&row);assert(!strcmp(row.value,"USBDEV"));
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_PORT,-9);assert(ro_port_ui==-1);
+    panel_menu_sys_row(PANEL_MENU_SYS_ROOT_CHAN,&row);assert(!strcmp(row.value,"15"));
+    panel_menu_sys_row(PANEL_MENU_SYS_ROOT_OCTAVE,&row);assert(!strcmp(row.value,"C4 (60)"));
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_OCTAVE,-1);assert(ro_base_ui==48);
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_OCTAVE,99);assert(ro_base_ui==120);
+    ro_base_ui=60;
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_CV,4);assert(ro_jack_ui==3);
+    panel_menu_sys_row(PANEL_MENU_SYS_ROOT_CV,&row);assert(!strcmp(row.value,"CV D"));
+    /* output line marks a song CV route on the root jack */
+    { char t[30]; menu_port_ui=MIDI_PORT_CV_OUT; track_type_ui=SONG_TRACK_TYPE_VOICE;
+      ro_jack_ui=1; gui_outputs_line(3,t); ro_jack_ui=3; assert(strstr(t,"B: CV root!") && strstr(t,"A: CV A"));
+      menu_port_ui=0; }
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_ROOT_CV,-9);assert(ro_jack_ui==-1);
+}
 static void gui_refresh_task_lane_test(void) {
     int rows[10]={36,42,-1,-1,-1,-1,-1,-1,-1,-1};
     ui_running=0;gstate.lane_edit_drawn=0;
@@ -601,6 +638,7 @@ int main(void) {
     test_drum_lanes();
     test_sys_edit_dispatch();
     test_rec_timing_menu();
+    test_root_out_menu();
     test_scene_overview();
     test_track_overview();
     test_clock_help();

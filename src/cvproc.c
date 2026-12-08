@@ -90,6 +90,10 @@ void cvproc_set_note(int out, int note, int gate);
 void cvproc_set_velo(int out, int velo, int gate);
 void cvproc_set_bend(int out, int bend);
 void cvproc_build_scale(int out);
+// Root out may reserve one output: song routing never writes it.
+static int cvproc_reserved = -1;
+static void cvproc_cv(int out, int val) { if(out != cvproc_reserved) analog_out_set_cv(out, val); }
+static void cvproc_gate(int out, int gate) { if(out != cvproc_reserved) analog_out_set_gate(out, gate); }
 
 // init the CV/gate processor
 void cvproc_init(void) {
@@ -129,7 +133,7 @@ void cvproc_timer_task(void) {
                 cvstate.ramp[out].current = cvstate.ramp[out].start +
                     (int64_t)(cvstate.ramp[out].target - cvstate.ramp[out].start) * u / 65536;
             }
-            analog_out_set_cv(out, cvstate.ramp[out].current >> 16);
+            cvproc_cv(out, cvstate.ramp[out].current >> 16);
         }
     }
     // CV/gate
@@ -170,7 +174,7 @@ void cvproc_timer_task(void) {
                     (msg.status & 0xf0) == MIDI_NOTE_OFF &&
                     (msg.data0 & 127) == cvstate.drum_note[pair]) {
                 cvstate.drum_note[pair] = -1;
-                analog_out_set_gate(cvstate.out_offset[pair], CVPROC_GATE_OFF);
+                cvproc_gate(cvstate.out_offset[pair], CVPROC_GATE_OFF);
                 continue;
             }
             // Initial glide scope is monophonic pitch outputs only.
@@ -609,13 +613,13 @@ void cvproc_cc_handler(int pair, struct midi_msg *msg) {
         return;
     }
     out = (cc - cvstate.pair_mode[pair]) + cvstate.out_offset[pair];
-    analog_out_set_cv(out, (msg->data1 << 5));
+    cvproc_cv(out, (msg->data1 << 5));
     // control gate based on CC level threshold
     if(msg->data1 & 0x40) {
-        analog_out_set_gate(out, 1);
+        cvproc_gate(out, 1);
     }
     else {
-        analog_out_set_gate(out, 0);    
+        cvproc_gate(out, 0);    
     }
 }
 
@@ -751,9 +755,9 @@ void cvproc_set_note(int out, int note, int gate) {
         cvstate.ramp[out].duration = cvstate.ramp[out].valid ? cvstate.attack_ms : 0;
         if(!cvstate.ramp[out].duration) cvstate.ramp[out].current = cvstate.ramp[out].target;
         cvstate.ramp[out].valid = 1;
-        analog_out_set_cv(out, cvstate.ramp[out].current >> 16);
+        cvproc_cv(out, cvstate.ramp[out].current >> 16);
     }
-    analog_out_set_gate(out, gate);
+    cvproc_gate(out, gate);
     cvstate.out_note[out] = note;
 }
 
@@ -769,9 +773,9 @@ void cvproc_set_velo(int out, int velo, int gate) {
     }
     // only update velo for note on
     if(gate == CVPROC_GATE_ON) {
-        analog_out_set_cv(out, velo << 5);  // convert to 12 bit
+        cvproc_cv(out, velo << 5);  // convert to 12 bit
     }
-    analog_out_set_gate(out, gate);
+    cvproc_gate(out, gate);
 }
 
 // set a bend on an output
@@ -811,7 +815,7 @@ void cvproc_set_bend(int out, int bend) {
             cvstate.ramp[out].duration -= cvstate.ramp[out].elapsed;
             cvstate.ramp[out].elapsed = 0;
         } else cvstate.ramp[out].current = cvstate.ramp[out].target;
-        analog_out_set_cv(out, cvstate.ramp[out].current >> 16);
+        cvproc_cv(out, cvstate.ramp[out].current >> 16);
     }
 }
 
@@ -861,3 +865,24 @@ void cvproc_build_scale(int out) {
     }
 }
 
+
+void cvproc_set_reserved_out(int out) {
+    int old = cvproc_reserved;
+    cvproc_reserved = out >= 0 && out < CVPROC_NUM_OUTPUTS ? out : -1;
+    if(old >= 0 && old != cvproc_reserved) analog_out_set_gate(old, CVPROC_GATE_OFF);
+    if(cvproc_reserved >= 0) {
+        cvstate.ramp[cvproc_reserved].duration = 0;
+        analog_out_set_gate(cvproc_reserved, CVPROC_GATE_OFF);
+    }
+}
+
+void cvproc_root_out(int out, int set, int semis, int gate) {
+    if(out < 0 || out != cvproc_reserved) return;
+    if(set) {
+        int note = CVPROC_DEFAULT_NOTE + semis;
+        if(note < 0) note = 0;
+        if(note >= CVPROC_SCALE_NUM_NOTES) note = CVPROC_SCALE_NUM_NOTES - 1;
+        analog_out_set_cv(out, cvstate.cvproc_scale[out][note]);
+    }
+    analog_out_set_gate(out, gate ? CVPROC_GATE_ON : CVPROC_GATE_OFF);
+}

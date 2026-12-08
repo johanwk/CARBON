@@ -92,7 +92,7 @@
 #define PANEL_MENU_MIDI_PROGRAM_B_SCENE1 16  // per scene / track
 #define PANEL_MENU_MIDI_PROGRAM_B_SCENE6 21  // per scene / track
 // sys
-#define PANEL_MENU_SYS_NUM_SUBMODES 21
+#define PANEL_MENU_SYS_NUM_SUBMODES 26
 #define PANEL_MENU_SYS_VERSION 0  // global
 #define PANEL_MENU_SYS_CVGATE_PAIRS 1  // per song
 #define PANEL_MENU_SYS_CV_BEND_RANGE 2  // per song
@@ -114,6 +114,11 @@
 #define PANEL_MENU_SYS_CVOFFSET4 18  // per song
 #define PANEL_MENU_SYS_MENU_TIMEOUT 19 // global
 #define PANEL_MENU_SYS_REC_TIMING 20  // global (live recording timing)
+#define PANEL_MENU_SYS_ROOT_PORT 21  // global (root out)
+#define PANEL_MENU_SYS_ROOT_CHAN 22
+#define PANEL_MENU_SYS_ROOT_OCTAVE 23
+#define PANEL_MENU_SYS_ROOT_CV 24
+#define PANEL_MENU_SYS_ROOT_RETRIG 25
 // clock
 #define PANEL_MENU_CLOCK_NUM_SUBMODES 21
 #define PANEL_MENU_CLOCK_HUMANIZE 14  // seven per-track session controls

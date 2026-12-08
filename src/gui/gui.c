@@ -33,6 +33,7 @@
 #include "../seq/seq_ctrl.h"
 #include "../seq/seq_engine.h"
 #include "../seq/song.h"
+#include "../seq/root_out.h"
 #include "../util/log.h"
 #include "../util/panel_utils.h"
 #include "../util/seq_utils.h"
@@ -1158,6 +1159,12 @@ static void gui_outputs_line(int track,char text[30]) {
     int drum=song_get_track_type(track)==SONG_TRACK_TYPE_DRUM,pairs=song_get_cvgate_pairs();
     panel_utils_output_str(a,song_get_midi_port_map(track,0),song_get_midi_channel_map(track,0),pairs,drum);
     panel_utils_output_str(b,song_get_midi_port_map(track,1),song_get_midi_channel_map(track,1),pairs,drum);
+    // Root out owns its CV jack: mark a song CV route that uses it.
+    int jack=root_out_get_cv_jack();
+    for(int i=0;i<2 && jack>=0;i++) {
+        char *o=i?b:a;
+        if(!strncmp(o,"CV ",3) && strchr(o+3,'A'+jack)) strcpy(o,"CV root!");
+    }
     snprintf(text,30,"A: %.10s  B: %.10s",a,b);
 }
 // Draw a text row only when its text or attributes changed.
