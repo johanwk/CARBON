@@ -93,7 +93,12 @@ void cvproc_build_scale(int out);
 // Root out may reserve one output: song routing never writes it.
 static int cvproc_reserved = -1;
 static void cvproc_cv(int out, int val) { if(out != cvproc_reserved) analog_out_set_cv(out, val); }
-static void cvproc_gate(int out, int gate) { if(out != cvproc_reserved) analog_out_set_gate(out, gate); }
+static uint8_t cvproc_gate_state[CVPROC_NUM_OUTPUTS];  // display only
+static void cvproc_gate(int out, int gate) {
+    if(out < 0 || out >= CVPROC_NUM_OUTPUTS || out == cvproc_reserved) return;
+    cvproc_gate_state[out] = !!gate;
+    analog_out_set_gate(out, gate);
+}
 
 // init the CV/gate processor
 void cvproc_init(void) {
@@ -869,7 +874,10 @@ void cvproc_build_scale(int out) {
 void cvproc_set_reserved_out(int out) {
     int old = cvproc_reserved;
     cvproc_reserved = out >= 0 && out < CVPROC_NUM_OUTPUTS ? out : -1;
-    if(old >= 0 && old != cvproc_reserved) analog_out_set_gate(old, CVPROC_GATE_OFF);
+    if(old >= 0 && old != cvproc_reserved) {
+        analog_out_set_gate(old, CVPROC_GATE_OFF);
+        cvproc_gate_state[old] = 0;
+    }
     if(cvproc_reserved >= 0) {
         cvstate.ramp[cvproc_reserved].duration = 0;
         analog_out_set_gate(cvproc_reserved, CVPROC_GATE_OFF);
@@ -885,4 +893,25 @@ void cvproc_root_out(int out, int set, int semis, int gate) {
         analog_out_set_cv(out, cvstate.cvproc_scale[out][note]);
     }
     analog_out_set_gate(out, gate ? CVPROC_GATE_ON : CVPROC_GATE_OFF);
+}
+
+// The pair (mode setting) that drives an output.
+static int cvproc_pair_of(int out) {
+    switch(cvstate.pairs) {
+        case CVPROC_PAIRS_AABC: return out < 2 ? 0 : out - 1;
+        case CVPROC_PAIRS_AABB: return out >> 1;
+        case CVPROC_PAIRS_AAAA: return 0;
+        default: return out;
+    }
+}
+// Display only (chord dial): pitch and gate of an output. Returns 0 when the
+// output carries no pitch (reserved by Root out, CC/velocity mode, DRUM hit).
+int cvproc_get_out(int out, int *pair_out, int *note, int *gate) {
+    if(out < 0 || out >= CVPROC_NUM_OUTPUTS || out == cvproc_reserved) return 0;
+    int pair = cvproc_pair_of(out);
+    if(cvstate.pair_mode[pair] != CVPROC_MODE_NOTE || cvstate.drum_note[pair] >= 0) return 0;
+    *pair_out = pair;
+    *note = cvstate.out_note[out];
+    *gate = cvproc_gate_state[out];
+    return 1;
 }

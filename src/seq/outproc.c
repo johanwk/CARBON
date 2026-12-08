@@ -48,6 +48,7 @@ struct outproc_state {
     uint8_t glide_used[MIDI_PORT_NUM_TRACK_OUTPUTS][16];
     int8_t glide_cleanup_owner[MIDI_PORT_NUM_TRACK_OUTPUTS][16];
     int attack_duration, attack_curve;
+    uint32_t heard[SEQ_NUM_TRACKS][4];  // notes attacked since the last take (display)
 };
 struct outproc_state opstate;
 
@@ -382,6 +383,10 @@ void outproc_deliver_msg(int scene, int track, struct midi_msg *msg,
                 if(!seq_utils_check_note_range(send_msg.data0)) continue;
                 outproc_prepare_glide(track, port, channel, &send_msg);
                 midi_stream_send_msg(&send_msg);
+                if(process == OUTPROC_OUTPUT_PROCESSED) {
+                    int note = send_msg.data0 & 127;
+                    opstate.heard[track][note >> 5] |= 1u << (note & 31);
+                }
                 break;
             case MIDI_POLY_KEY_PRESSURE:
                 midi_utils_enc_key_pressure(&send_msg, port, channel, msg->data0, msg->data1);
@@ -409,4 +414,30 @@ void outproc_deliver_msg(int scene, int track, struct midi_msg *msg,
                 break;
         }
     }
+}
+
+// Display only (chord dial): read-only snapshots, polled by the GUI.
+void outproc_get_sounding(int track, uint32_t notes[4]) {
+    int i;
+    notes[0] = notes[1] = notes[2] = notes[3] = 0;
+    if(track < 0 || track >= SEQ_NUM_TRACKS) return;
+    for(i = 0; i < OUTPROC_MAX_NOTES; i ++) {
+        struct outproc_note *n = &opstate.notes[track][i];
+        if(!n->input.status || !n->output.status) continue;
+        if(!seq_utils_check_note_range(n->output.data0)) continue;
+        notes[n->output.data0 >> 5] |= 1u << (n->output.data0 & 31);
+    }
+}
+void outproc_take_heard(int track, uint32_t notes[4]) {
+    int i;
+    for(i = 0; i < 4; i ++) notes[i] = 0;
+    if(track < 0 || track >= SEQ_NUM_TRACKS) return;
+    // The RT task sets bits; an atomic swap cannot lose one.
+    for(i = 0; i < 4; i ++)
+        notes[i] = __atomic_exchange_n(&opstate.heard[track][i], 0, __ATOMIC_RELAXED);
+}
+void outproc_get_key(int track, int *root, int *tonality) {
+    if(track < 0 || track >= SEQ_NUM_TRACKS) {*root = -1; *tonality = SCALE_CHROMATIC; return;}
+    *root = opstate.current_root[track];
+    *tonality = opstate.current_tonality[track];
 }

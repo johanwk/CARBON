@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 "$CC" -x c -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
     -Wno-sign-compare -Wno-deprecated-declarations -Wno-missing-field-initializers \
     -fsanitize=address,undefined tools/screenshots/render.c.in src/text/*.c \
-    src/seq/scale.c src/util/panel_utils.c src/util/seq_utils.c src/midi/midi_utils.c \
+    src/seq/scale.c src/seq/chord_name.c src/util/panel_utils.c src/util/seq_utils.c src/midi/midi_utils.c \
     src/seq/midi_ctrl.c src/seq/arp_progs.c -o "$TMP/render"
 "$TMP/render" "$OUT" "$LAYOUT" > "$TMP/list"
 # Lossless recompression; the renderer writes uncompressed deflate blocks.

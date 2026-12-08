@@ -34,6 +34,9 @@
 #include "../seq/seq_engine.h"
 #include "../seq/song.h"
 #include "../seq/root_out.h"
+#include "../seq/outproc.h"
+#include "../seq/chord_name.h"
+#include "../cvproc.h"
 #include "../util/log.h"
 #include "../util/panel_utils.h"
 #include "../util/seq_utils.h"
@@ -313,6 +316,12 @@ struct gui_state {
     uint8_t lane_edit, lane_edit_drawn, lane_edit_track, lane_edit_step;
     int8_t lane_edit_lanes[10], lane_edit_cursor, lane_cursor_drawn_row, lane_cursor_drawn_col;
     struct gfx_label clock_help_label;
+    // Chord dial overview (VOICE track): drawn-state cache, per-step notes.
+    uint32_t chord_disc[12];  // drawn disc key (colour, flags, text)
+    uint8_t chord_strip[8];  // drawn strip square state
+    uint32_t chord_notes[4];  // notes heard in the current step window
+    int16_t chord_step;  // step of the window, -1 = none
+    uint8_t chord_track;
     // refresh stuff
     uint8_t force_refresh;  // 0 = no refresh, 1 = force refresh
     uint8_t force_reinit;  // 0 = no reinit, 1 = reinit
@@ -685,9 +694,12 @@ void gui_track_overview_open(int track) {
 static void gui_overview_follow_track(int track) {
     int mode=gstate.clock_help;
     if(track<0 || track>=SEQ_NUM_TRACKS || track==gstate.overview_track) return;
-    if(mode!=GUI_OVERVIEW_TRACK && mode!=GUI_OVERVIEW_LANES && mode!=GUI_OVERVIEW_TRACKER) return;
+    if(mode!=GUI_OVERVIEW_TRACK && mode!=GUI_OVERVIEW_LANES && mode!=GUI_OVERVIEW_TRACKER &&
+        mode!=GUI_OVERVIEW_CHORD) return;
     gstate.overview_track=track;
-    if(mode!=GUI_OVERVIEW_TRACK)
+    if(mode==GUI_OVERVIEW_CHORD && song_get_track_type(track)==SONG_TRACK_TYPE_DRUM)
+        gstate.clock_help=GUI_OVERVIEW_TRACK;  // no dial for DRUM: Settings
+    else if(mode!=GUI_OVERVIEW_TRACK && mode!=GUI_OVERVIEW_CHORD)
         gstate.clock_help=song_get_track_type(track)==SONG_TRACK_TYPE_DRUM ?
             GUI_OVERVIEW_LANES : GUI_OVERVIEW_TRACKER;
     gstate.clock_help_drawn=0;  // full redraw
@@ -699,15 +711,18 @@ void gui_overview_page(int change) {
     if(mode==GUI_OVERVIEW_SCENE || mode==GUI_OVERVIEW_SONG) {
         grid=GUI_OVERVIEW_SONG;last=GUI_OVERVIEW_SCENE;
     } else if(mode==GUI_OVERVIEW_TRACK || mode==GUI_OVERVIEW_LANES ||
-            mode==GUI_OVERVIEW_TRACKER) {
+            mode==GUI_OVERVIEW_TRACKER || mode==GUI_OVERVIEW_CHORD) {
         grid=song_get_track_type(index)==SONG_TRACK_TYPE_DRUM ?
             GUI_OVERVIEW_LANES : GUI_OVERVIEW_TRACKER;
         last=GUI_OVERVIEW_TRACK;
     } else return;
-    int page=mode==last ? 4 : gstate.lane_page;
-    page=seq_utils_clamp(page+change,0,4);
+    // VOICE tracks: page 5 = chord dial, after Settings
+    int max=mode!=GUI_OVERVIEW_SCENE && mode!=GUI_OVERVIEW_SONG && grid==GUI_OVERVIEW_TRACKER ? 5 : 4;
+    int page=mode==GUI_OVERVIEW_CHORD ? 5 : mode==last ? 4 : gstate.lane_page;
+    page=seq_utils_clamp(page+change,0,max);
     gstate.lane_follow=0;
-    if(page==4) gstate.clock_help=last;
+    if(page==5) gstate.clock_help=GUI_OVERVIEW_CHORD;
+    else if(page==4) gstate.clock_help=last;
     else {gstate.lane_page=page;gstate.clock_help=grid;}
 }
 void gui_scene_overview_open(int scene) {
@@ -718,7 +733,7 @@ void gui_scene_overview_open(int scene) {
 static int gui_overview_read_only(void) {
     return gstate.clock_help==GUI_OVERVIEW_TRACK || gstate.clock_help==GUI_OVERVIEW_SCENE ||
         gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
-        gstate.clock_help==GUI_OVERVIEW_SONG;
+        gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD;
 }
 void gui_overview_open(int mode) {
     if(!panel_menu_overview_count(mode)) return;
@@ -1291,10 +1306,221 @@ static int gui_draw_tracker(int full) {
     return dirty;
 }
 
+// ---- Chord dial (read-only, VOICE tracks; see CHORD-DIAL.org) ----
+// The key root sits at 12 o'clock; 12 discs, one per pitch class. Notes
+// heard during the current step stay lit until the step changes, so arps
+// and short notes show as the chord they form. Display only: reads
+// outproc/cvproc snapshots, never changes the sequencer.
+#define GUI_CHORD_R 72  // dial radius
+#define GUI_CHORD_DISC_R 13
+#define GUI_CHORD_MIDI 0xffff9020
+#define GUI_CHORD_OUT_OF_KEY 0xff303030
+#define GUI_CHORD_IN_KEY 0xff808080
+#define GUI_CHORD_ROOT 0xffeeeeee
+#define GUI_CHORD_ALIEN 0xffff3030  // sounding outside the scale
+static const int8_t gui_chord_dx[12]={0,36,62,72,62,36,0,-36,-62,-72,-62,-36};
+static const int8_t gui_chord_dy[12]={-72,-62,-36,0,36,62,72,62,36,0,-36,-62};
+static const uint32_t gui_chord_out_color[4]={0xffe04040,0xff40c040,0xff4080ff,0xffe0c000};
+
+static void gui_chord_disc(int cx,int cy,int r,uint32_t color) {
+    for(int dy=-r;dy<=r;dy++) {
+        int h=0;
+        while((h+1)*(h+1)+dy*dy<=r*r) h++;
+        gfx_fill_rect(cx-h,cy+dy,2*h+1,1,color);
+    }
+}
+// Pitch classes of the track's scale, absolute (bit 0 = C).
+static uint16_t gui_chord_scale_mask(int base,int tonality) {
+    uint16_t mask=0;
+    for(int i=0;i<12;i++)
+        if(scale_quantize(i,tonality)==i) mask|=1u<<((base+i)%12);
+    return mask;
+}
+// Collect the notes of the current step window (cleared at step change).
+static void gui_chord_collect(int track) {
+    uint32_t heard[4],now[4];
+    outproc_take_heard(track,heard);
+    outproc_get_sounding(track,now);
+    int step=seq_ctrl_get_run_state() ? gstate.active_step[track] : -1;
+    if(track!=gstate.chord_track || step!=gstate.chord_step || step<0) {
+        gstate.chord_track=track;gstate.chord_step=step;
+        memset(gstate.chord_notes,0,sizeof(gstate.chord_notes));
+        if(step<0) {memcpy(gstate.chord_notes,now,sizeof(now));return;}  // stopped: live notes
+    }
+    for(int i=0;i<4;i++) gstate.chord_notes[i]|=heard[i]|now[i];
+}
+static int gui_chord_has(int note) {
+    return note>=0 && note<128 && (gstate.chord_notes[note>>5]>>(note&31)&1);
+}
+// Strip square state: 0 outside region, 1 enabled, 2 enabled + notes, 3 playhead.
+static uint8_t gui_chord_strip_state(int scene,int track,int step,int live) {
+    int start=seq_utils_clamp(song_get_motion_start(scene,track),0,63);
+    int length=seq_utils_clamp(song_get_motion_length(scene,track),1,64);
+    if(live && gstate.active_step[track]==step) return 3;
+    if(((step-start+SEQ_NUM_STEPS)%SEQ_NUM_STEPS)>=length) return 0;
+    int pattern=seq_engine_get_effective_pattern_type(track);
+    if(!(pattern==PATTERN_AS_RECORDED && seq_engine_get_effective_euclidean_density(track)>=SEQ_EUCLIDEAN_DENSITY_MAX) &&
+            !pattern_get_step_enable(scene,track,pattern,step)) return 0;
+    struct track_event e;
+    for(int i=0;i<SEQ_TRACK_POLY;i++)
+        if(song_get_step_event(scene,track,step,i,&e)==0 && e.type==SONG_EVENT_NOTE) return 2;
+    return 1;
+}
+// Cached text row r of the dial view (clock_help_rows is free here).
+static int gui_chord_text(int r,int x,int y,int w,const char *text,uint32_t fg) {
+    char key[30];
+    snprintf(key,sizeof(key),"%.21s%08lx",text,(unsigned long)fg);
+    if(!strcmp(key,gstate.clock_help_rows[r])) return 0;
+    strcpy(gstate.clock_help_rows[r],key);
+    gui_trk_label(x,y,w,text,fg,GUI_TEXT_BG_COLOR);
+    return 1;
+}
+static int gui_draw_chord(int full) {
+    int track=gstate.overview_track,dirty=0;
+    int scene=seq_ctrl_get_scene();
+    int x0=gstate.GUI_GRID_X+2,y0=gstate.GUI_GRID_Y+2;
+    int cx=gstate.GUI_GRID_X+gstate.GUI_GRID_W/2,cy=gstate.GUI_GRID_Y+126;
+    int live=seq_ctrl_get_run_state() && scene==seq_engine_get_current_scene();
+    char text[30],name[CHORD_NAME_LEN+2];
+    if(full) {
+        memset(gstate.chord_disc,0xff,sizeof(gstate.chord_disc));
+        memset(gstate.chord_strip,0xff,sizeof(gstate.chord_strip));
+        memset(gstate.clock_help_rows,0,sizeof(gstate.clock_help_rows));
+        gstate.chord_step=-2;
+    }
+    gui_chord_collect(track);
+    int root,tonality;
+    outproc_get_key(track,&root,&tonality);
+    int base=root>=0 && root<12 ? root : 0;
+    uint16_t scale=gui_chord_scale_mask(base,tonality);
+    // Which CV outputs carry this track: its routes on the CV port.
+    int cv_route[2]={-1,-1},cv=0;
+    for(int m=0;m<2;m++)
+        if(song_get_midi_port_map(track,m)==MIDI_PORT_CV_OUT) {
+            cv_route[m]=song_get_midi_channel_map(track,m);cv=1;
+        }
+    // Per pitch class: lowest/highest octave and the colour.
+    int8_t low[12],high[12];int8_t out_of[12];
+    uint16_t mask=0;int bass=-1;
+    for(int i=0;i<12;i++) {low[i]=127;high[i]=-1;out_of[i]=-1;}
+    for(int n=0;n<128;n++) if(gui_chord_has(n)) {
+        int pc=n%12;mask|=1u<<pc;
+        if(bass<0) bass=pc;
+        if(n/12<low[pc]) low[pc]=n/12;
+        if(n/12>high[pc]) high[pc]=n/12;
+    }
+    for(int out=3;out>=0;out--) {  // A wins over D on a shared pitch class
+        int pair,note,gate;
+        if(!cvproc_get_out(out,&pair,&note,&gate)) continue;
+        if(pair!=cv_route[0] && pair!=cv_route[1]) continue;
+        if(gui_chord_has(note)) out_of[note%12]=out;
+    }
+    // Header: track and window
+    snprintf(text,sizeof(text),"T%d CHORD %s%s",track+1,cv ? "CV" : "MIDI",
+        live ? " play" : seq_ctrl_get_run_state() ? "" : " (stopped)");
+    dirty|=gui_chord_text(0,x0,y0,232,text,GUI_FONT_COLOR_NORMAL);
+    // 8-step strip: the group of 8 around the playhead (else motion start)
+    {
+        int step=live ? gstate.active_step[track]&63 : seq_utils_clamp(song_get_motion_start(scene,track),0,63);
+        int group=step/8;
+        snprintf(text,sizeof(text),"%02d",group*8+1);
+        dirty|=gui_chord_text(1,x0,y0+14,16,text,GUI_FONT_COLOR_GREY);
+        for(int i=0;i<8;i++) {
+            uint8_t st=gui_chord_strip_state(scene,track,group*8+i,live);
+            st|=(group&7)<<2;  // a new group redraws
+            if(st==gstate.chord_strip[i]) continue;
+            gstate.chord_strip[i]=st;
+            static const uint32_t col[4]={0xff141414,0xff303030,0xff707070,GUI_OVERLAY_COLOR_HIGH};
+            gfx_fill_rect(x0+20+i*27,y0+13,24,12,col[st&3]);
+            dirty=1;
+        }
+    }
+    // Discs
+    for(int k=0;k<12;k++) {
+        int pc=(base+k)%12,in_key=scale>>pc&1,on=mask>>pc&1;
+        uint32_t ring=pc==base && (root>=0 || tonality!=SCALE_CHROMATIC) ? GUI_CHORD_ROOT :
+            in_key ? GUI_CHORD_IN_KEY : GUI_CHORD_OUT_OF_KEY;
+        uint32_t fill=GUI_TEXT_BG_COLOR,fg=in_key ? GUI_FONT_COLOR_GREY : GUI_FONT_COLOR_NORMAL_DIM;
+        char label[6];
+        if(on) {
+            fill=out_of[pc]>=0 ? gui_chord_out_color[(int)out_of[pc]] : GUI_CHORD_MIDI;
+            if(!in_key) ring=GUI_CHORD_ALIEN;
+            else if(ring!=GUI_CHORD_ROOT) ring=fill;
+            fg=GUI_TEXT_BG_COLOR;
+            // option A: lowest octave, "+" when more octaves sound
+            snprintf(label,sizeof(label),"%d%s",low[pc]-1,high[pc]>low[pc] ? "+" : "");
+        } else snprintf(label,sizeof(label),"%s",scale_root_name(pc));
+        uint32_t key=(ring&0xffffff)^(fill<<8)^((uint32_t)on<<31)^((uint32_t)label[0]<<1)^
+            ((uint32_t)label[1]<<9)^((uint32_t)k<<20);
+        if(key==gstate.chord_disc[k]) continue;
+        gstate.chord_disc[k]=key;
+        int x=cx+gui_chord_dx[k],y=cy+gui_chord_dy[k];
+        gui_chord_disc(x,y,GUI_CHORD_DISC_R,ring);
+        gui_chord_disc(x,y,GUI_CHORD_DISC_R-2,fill);
+        int len=strlen(label);
+        struct gfx_label *l=&gstate.clock_help_label;
+        memset(l,0,sizeof(*l));
+        l->x=x-len*4;l->y=y-5;l->w=len*8;l->h=10;l->font=GFX_FONT_SMALLTEXT_8X10;
+        l->fg_color=on ? GUI_TEXT_BG_COLOR : fg;l->bg_color=fill;
+        snprintf(l->text,sizeof(l->text),"%s",label);
+        gfx_draw_string(l);
+        dirty=1;
+    }
+    // Centre: key, chord name
+    {
+        char key[32];
+        if(root>=0) scale_name_with_root(key,tonality,root);
+        else scale_type_to_name(key,tonality);
+        snprintf(text,sizeof(text),"%.12s",key);
+        int len=strlen(text);
+        dirty|=gui_chord_text(2,cx-48,cy-16,96,"",GUI_FONT_COLOR_GREY);
+        dirty|=gui_chord_text(3,cx-len*4,cy-16,len*8,text,GUI_FONT_COLOR_GREY);
+        int f=chord_name(mask,bass,root>=0 || tonality!=SCALE_CHROMATIC ? base : -1,scale,name);
+        if(f&CHORD_NAME_AMBIGUOUS) strcat(name,"~");
+        len=strlen(name);
+        // Blank the line first only when the name changes (one cached row).
+        snprintf(text,sizeof(text),"%s",name);
+        char cache[30];snprintf(cache,sizeof(cache),"%.21s%08lx",text,0UL);
+        if(strcmp(cache,gstate.clock_help_rows[4])) {
+            gfx_fill_rect(cx-56,cy+2,112,10,GUI_TEXT_BG_COLOR);
+            strcpy(gstate.clock_help_rows[4],cache);
+            if(len) {
+                struct gfx_label *l=&gstate.clock_help_label;
+                memset(l,0,sizeof(*l));
+                l->x=cx-len*4;l->y=cy+2;l->w=len*8;l->h=10;l->font=GFX_FONT_SMALLTEXT_8X10;
+                l->fg_color=f&CHORD_NAME_INTERVAL ? GUI_FONT_COLOR_GREY : GUI_FONT_COLOR_NORMAL;
+                l->bg_color=GUI_TEXT_BG_COLOR;
+                snprintf(l->text,sizeof(l->text),"%s",text);
+                gfx_draw_string(l);
+            }
+            dirty=1;
+        }
+    }
+    // Footer: step and legend (CV output colours, or the MIDI colour)
+    {
+        int y=gstate.GUI_GRID_Y+gstate.GUI_GRID_H-14;
+        if(live) snprintf(text,sizeof(text),"Step %02d/64",(gstate.active_step[track]&63)+1);
+        else text[0]=0;
+        dirty|=gui_chord_text(5,x0,y,96,text,GUI_FONT_COLOR_GREY);
+        if(cv) {
+            dirty|=gui_chord_text(6,x0+104,y,24,"CV",GUI_FONT_COLOR_GREY);
+            for(int out=0;out<4;out++) {
+                char letter[2]={(char)('A'+out),0};
+                dirty|=gui_chord_text(7+out,x0+132+out*16,y,8,letter,gui_chord_out_color[out]);
+            }
+        } else {
+            dirty|=gui_chord_text(6,x0+104,y,24,"",GUI_FONT_COLOR_GREY);
+            dirty|=gui_chord_text(7,x0+132,y,64,"MIDI",GUI_CHORD_MIDI);
+        }
+    }
+    return dirty;
+}
+
 static int gui_draw_clock_help(void) {
     int mode=gstate.clock_help, track_view=gui_overview_read_only();
     if(mode==GUI_OVERVIEW_LANES) track_view=2;
     if(mode==GUI_OVERVIEW_TRACKER || mode==GUI_OVERVIEW_SONG) track_view=3;
+    if(mode==GUI_OVERVIEW_CHORD) track_view=4;
     int count=track_view ? 1 : panel_menu_overview_count(mode);
     int selected = seq_utils_clamp(gstate.clock_help_selected,0,count-1), dirty = 0;
     if(!gstate.clock_help_drawn || gstate.overview_read_only_drawn!=track_view) {
@@ -1306,9 +1532,11 @@ static int gui_draw_clock_help(void) {
         dirty = 1;
         if(track_view==2) return gui_draw_lanes(1)|dirty;
         if(track_view==3) return gui_draw_tracker(1)|dirty;
+        if(track_view==4) return gui_draw_chord(1)|dirty;
     }
     if(track_view==2) return gui_draw_lanes(0);
     if(track_view==3) return gui_draw_tracker(0);
+    if(track_view==4) return gui_draw_chord(0);
     int top = selected < 12 ? 0 : selected - 11;
     for(int row = 0; row < (track_view ? 14 : 18); row++) {
         char text[30] = {0};

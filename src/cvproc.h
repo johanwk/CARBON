@@ -77,6 +77,11 @@ void cvproc_set_reserved_out(int out);
 // output's scaling, cal and offset; C4 = 0 V); gate on/off.
 void cvproc_root_out(int out, int set, int semis, int gate);
 
+// Display only (chord dial): current pitch (MIDI note), gate and driving
+// pair (= CV channel of a track route) of output 0-3. Returns 0 if the
+// output carries no pitch (reserved by Root out, CC/velocity, DRUM hit).
+int cvproc_get_out(int out, int *pair, int *note, int *gate);
+
 #endif
 
 

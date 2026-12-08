@@ -143,7 +143,8 @@ int song_get_ratchet_mode(int scene,int track,int step) {return 1;}
 void gfx_fill_rect(int x,int y,int w,int h,uint32_t color) {
     assert(x>=0 && y>=0 && w>0 && h>0);
     if(gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
-            gstate.clock_help==GUI_OVERVIEW_SONG || (gstate.lane_edit && !gstate.clock_help)) {
+            gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD ||
+            (gstate.lane_edit && !gstate.clock_help)) {
         assert(x>=gstate.GUI_GRID_X && x+w<=gstate.GUI_GRID_X+gstate.GUI_GRID_W);
         assert(y>=gstate.GUI_GRID_Y && y+h<=gstate.GUI_GRID_Y+gstate.GUI_GRID_H);
         lane_fills++;
@@ -157,7 +158,8 @@ void gfx_draw_string(struct gfx_label *label) {
     assert(label->text[0]!='=');
     assert(!strstr(label->text,"Start:row Length:value"));
     if(gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
-            gstate.clock_help==GUI_OVERVIEW_SONG || (gstate.lane_edit && !gstate.clock_help)) {help_draws++;return;}
+            gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD ||
+            (gstate.lane_edit && !gstate.clock_help)) {help_draws++;return;}
     assert(label->fg_color==(gui_overview_read_only()?GUI_FONT_COLOR_GREY:GUI_FONT_COLOR_NORMAL));
     if(!gui_overview_read_only()) {
         assert(label->h==10 && (label->y-gstate.GUI_GRID_Y)%13==0);
@@ -275,9 +277,12 @@ static void test_track_overview(void) {
             scene_values_ui=1;
             track_type_ui=track&1;bias_ui=track;ui_scene=track;
             gui_track_overview_open(track);
-            /* DRUM opens on lanes, VOICE on the tracker; past page 4 is Settings. */
+            /* DRUM opens on lanes, VOICE on the tracker; past page 4 is Settings,
+               then (VOICE only) the chord dial. */
             assert(gui_overview_mode()==(track&1?GUI_OVERVIEW_LANES:GUI_OVERVIEW_TRACKER));
             gui_overview_page(9);
+            assert(gui_overview_mode()==(track&1?GUI_OVERVIEW_TRACK:GUI_OVERVIEW_CHORD));
+            if(!(track&1)) gui_overview_page(-1);
             assert(gui_clock_help_active() && gui_overview_mode()==GUI_OVERVIEW_TRACK);
             assert(gstate.overview_track==track);
             int edits=edit_calls;unsigned cursor=gstate.clock_help_selected;
@@ -587,14 +592,17 @@ static void test_drum_lanes(void) {
         gui_overview_page(1);ui_mask_step=16;assert(gui_draw_clock_help());
         assert(!(gstate.trk_attr[2][0]&0x80) && (gstate.trk_attr[3][0]&0x80));
         ui_mask_step=-1;gui_overview_page(-1);gui_draw_clock_help();
-        gui_overview_page(9);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+        gui_overview_page(9);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);  /* VOICE: dial last */
+        gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
         gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACKER && gstate.lane_page==3);
         /* track select follows: page/follow kept; Settings stays Settings */
         gui_overview_follow_track(2);
         assert(gstate.overview_track==2 && gui_overview_mode()==GUI_OVERVIEW_TRACKER && gstate.lane_page==3);
-        gui_overview_page(9);gui_overview_follow_track(0);
+        gui_overview_page(9);gui_overview_page(-1);gui_overview_follow_track(0);
         assert(gstate.overview_track==0 && gui_overview_mode()==GUI_OVERVIEW_TRACK);
-        gui_overview_page(-1);
+        gui_overview_page(1);gui_overview_follow_track(2);                 /* dial follows */
+        assert(gstate.overview_track==2 && gui_overview_mode()==GUI_OVERVIEW_CHORD);
+        gui_overview_follow_track(0);gui_overview_page(-1);
         /* Scene: song tracker, first notes per track; drum names on DRUM tracks */
         gui_scene_overview_open(0);assert(gui_overview_mode()==GUI_OVERVIEW_SONG);
         gui_overview_page(-9);assert(gui_draw_clock_help());
@@ -605,6 +613,65 @@ static void test_drum_lanes(void) {
         gui_clock_help_set(0);
     }
     track_type_ui=0;motion_start_ui=0;motion_length_ui=0;
+}
+/* chord dial: outproc/cvproc snapshots */
+static uint32_t dial_now[4],dial_heard[4];static int dial_root=-1,dial_scale=0;
+static int dial_cv_note[4]={-1,-1,-1,-1};
+void outproc_get_sounding(int track,uint32_t n[4]) {memcpy(n,dial_now,16);}
+void outproc_take_heard(int track,uint32_t n[4]) {memcpy(n,dial_heard,16);memset(dial_heard,0,16);}
+void outproc_get_key(int track,int *root,int *tonality) {*root=dial_root;*tonality=dial_scale;}
+int cvproc_get_out(int out,int *pair,int *note,int *gate) {
+    if(dial_cv_note[out]<0) return 0;
+    *pair=out;*note=dial_cv_note[out];*gate=1;return 1;
+}
+static void dial_set(uint32_t *set,const int *notes,int n) {
+    memset(set,0,16);for(int i=0;i<n;i++) set[notes[i]>>5]|=1u<<(notes[i]&31);
+}
+static void test_chord_dial(void) {
+    gstate.screen_type=0;gstate.GUI_GRID_X=40;gstate.GUI_GRID_Y=90;
+    gstate.GUI_GRID_W=240;gstate.GUI_GRID_H=238;
+    track_type_ui=SONG_TRACK_TYPE_VOICE;motion_start_ui=0;motion_length_ui=16;ui_running=0;
+    /* VOICE track: tracker 1-4, Settings, then the dial */
+    gui_track_overview_open(0);gui_overview_page(9);
+    assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
+    gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
+    /* stopped: live notes only. D Dorian, Dm7 = D3 F3 A3 C4 (MIDI) */
+    dial_root=2;dial_scale=SCALE_DORIAN;
+    {int n[4]={50,53,57,60};dial_set(dial_now,n,4);}
+    gstate.clock_help_drawn=0;assert(gui_draw_clock_help());
+    assert(strstr(gstate.clock_help_rows[0],"T1 CHORD MIDI"));
+    assert(!strncmp(gstate.clock_help_rows[3],"D Dorian",8));
+    assert(!strncmp(gstate.clock_help_rows[4],"Dm7",3));
+    assert(!gui_draw_clock_help());                               /* cached */
+    /* F in the bass: F A C D is F6 (bass rule), F A D is Dm/F */
+    {int n[4]={53,57,60,62};dial_set(dial_now,n,4);}
+    assert(gui_draw_clock_help());
+    assert(!strncmp(gstate.clock_help_rows[4],"F60",3));
+    {int n[3]={53,57,62};dial_set(dial_now,n,3);}
+    assert(gui_draw_clock_help());
+    assert(!strncmp(gstate.clock_help_rows[4],"Dm/F0",5));
+    /* running: notes heard during a step add up (arp), cleared at step change */
+    ui_running=1;gstate.active_step[0]=3;memset(dial_now,0,16);
+    {int n[1]={50};dial_set(dial_heard,n,1);}gui_draw_clock_help();
+    {int n[1]={53};dial_set(dial_heard,n,1);}gui_draw_clock_help();
+    {int n[1]={57};dial_set(dial_heard,n,1);}gui_draw_clock_help();
+    assert(!strncmp(gstate.clock_help_rows[4],"Dm",2) && gstate.clock_help_rows[4][2]=='0');
+    gstate.active_step[0]=4;
+    {int n[2]={55,59};dial_set(dial_heard,n,2);}gui_draw_clock_help();
+    assert(!strncmp(gstate.clock_help_rows[4],"M3",2));          /* G B: interval */
+    ui_running=0;memset(dial_now,0,16);
+    gui_draw_clock_help();
+    assert(gstate.clock_help_rows[4][0]=='0');                    /* nothing */
+    /* DRUM track: no dial page; following a DRUM track leaves the dial */
+    track_type_ui=SONG_TRACK_TYPE_DRUM;gui_overview_page(-1);
+    assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    track_type_ui=SONG_TRACK_TYPE_VOICE;gui_overview_page(1);
+    track_type_ui=SONG_TRACK_TYPE_DRUM;gui_overview_follow_track(1);
+    assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    track_type_ui=0;motion_start_ui=0;motion_length_ui=0;dial_root=-1;dial_scale=0;
+    gui_clock_help_set(0);
 }
 static void test_output_str(void) {
     char t[16];
@@ -643,6 +710,7 @@ int main(void) {
     test_track_overview();
     test_clock_help();
     test_overview_editors();
+    test_chord_dial();
     char expected[64];
     memset(gstate.status_lines, ' ', sizeof(gstate.status_lines));
     timing_wait=1; panel_menu_display_timing_value(0);

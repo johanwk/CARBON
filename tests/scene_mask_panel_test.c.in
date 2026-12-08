@@ -201,9 +201,9 @@ static void test_scene_holds(void) {
     assert(help_pages==pages+1);            /* Motion Start pages song tracker/settings */
     /* Track buttons keep track/song views open (also Shift = mute); not the
        scene Settings page, and not Scene+number. */
-    for(int m=0;m<5;m++) {
-        static const int modes[5]={GUI_OVERVIEW_TRACK,GUI_OVERVIEW_LANES,GUI_OVERVIEW_TRACKER,
-            GUI_OVERVIEW_SONG,GUI_OVERVIEW_SCENE};
+    for(int m=0;m<6;m++) {
+        static const int modes[6]={GUI_OVERVIEW_TRACK,GUI_OVERVIEW_LANES,GUI_OVERVIEW_TRACKER,
+            GUI_OVERVIEW_SONG,GUI_OVERVIEW_SCENE,GUI_OVERVIEW_CHORD};
         for(int sh=0;sh<2;sh++) {
             memset(&pstate,0,sizeof(pstate));pstate.shift_state=sh;
             help_active=1;help_mode=modes[m];

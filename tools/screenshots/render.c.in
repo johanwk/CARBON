@@ -140,6 +140,24 @@ void log_debug(char *f,...) {} void log_error(char *f,...) {} void log_info(char
 float midi_clock_get_tempo(void) { return 120.0f; }
 int midi_clock_is_ext_synced(void) { return 0; }
 void outproc_deliver_msg(int scene,int track,struct midi_msg *m,int d,int mode) {}
+/* Chord dial: fixed snapshot. T1 (CV, B route = pair C) plays Dm7 on
+ * outputs A-D; other tracks (MIDI) play Cmaj7 plus C4 and F#4. */
+static int fx_dial_track;
+static void fx_dial_notes(uint32_t n[4]) {
+    static const int cv[4]={50,53,57,60},midi[6]={48,52,55,59,60,66};
+    n[0]=n[1]=n[2]=n[3]=0;
+    if(fx_dial_track==0) for(int i=0;i<4;i++) n[cv[i]>>5]|=1u<<(cv[i]&31);
+    else for(int i=0;i<6;i++) n[midi[i]>>5]|=1u<<(midi[i]&31);
+}
+void outproc_get_sounding(int track,uint32_t n[4]) {fx_dial_track=track;fx_dial_notes(n);}
+void outproc_take_heard(int track,uint32_t n[4]) {n[0]=n[1]=n[2]=n[3]=0;}
+void outproc_get_key(int track,int *root,int *tonality) {
+    *root=track==0 ? 2 : 0;*tonality=track==0 ? SCALE_DORIAN : SCALE_MAJOR;
+}
+int cvproc_get_out(int out,int *pair,int *note,int *gate) {
+    static const int cv[4]={50,53,57,60};
+    *pair=2;*note=cv[out];*gate=1;return 1;   /* poly AAAA-style: all on T1's route */
+}
 void state_change_register(void (*h)(int,int*,int),int c) {}
 /* Euclidean card: track 1 runs the PRODUCTION pattern.c mask with a real
  * density/rotation; other tracks keep their fixture patterns. */
@@ -513,6 +531,11 @@ int main(int argc,char **argv) {
         boot(screen); gui_track_overview_open(0); gui_overview_page(-9);
         bad|=shot(argv[1],"27-track-tracker",screen);
         boot(screen); gui_overview_open(PANEL_MENU_SYS); bad|=shot(argv[1],"07-sys-overview",screen);
+        boot(screen); gui_track_overview_open(0); gui_overview_page(9);
+        bad|=shot(argv[1],"29-chord-dial-cv",screen);
+        boot(screen); gui_track_overview_open(1); gui_overview_page(9);
+        bad|=shot(argv[1],"30-chord-dial-midi",screen);
+        gui_clock_help_set(0);
     }
     return bad;
 }

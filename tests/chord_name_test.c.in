@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Chord naming: shapes, slash chords, ambiguity, key tie-breakers. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "../src/seq/chord_name.h"
+
+static uint16_t pcs(const int *p, int n) {
+    uint16_t m = 0;
+    for(int i = 0; i < n; i++) m |= 1u << (p[i] % 12);
+    return m;
+}
+#define MASK(...) pcs((const int[]){__VA_ARGS__}, sizeof((int[]){__VA_ARGS__}) / sizeof(int))
+#define C_MAJOR 0xab5  /* C D E F G A B */
+#define C_MINOR 0x5ad  /* C D Eb F G Ab Bb */
+
+static void check(uint16_t mask, int bass, int key, uint16_t scale,
+        const char *want, int want_flags) {
+    char out[CHORD_NAME_LEN];
+    int f = chord_name(mask, bass, key, scale, out);
+    if(strcmp(out, want) || f != want_flags) {
+        fprintf(stderr, "mask %03x bass %d: got \"%s\" %d, want \"%s\" %d\n",
+            mask, bass, out, f, want, want_flags);
+        assert(0);
+    }
+}
+
+int main(void) {
+    const int CH = CHORD_NAME_CHORD, AMB = CHORD_NAME_CHORD | CHORD_NAME_AMBIGUOUS;
+    /* nothing / interval */
+    check(0, -1, -1, 0, "", CHORD_NAME_NONE);
+    check(MASK(0), 0, -1, 0, "", CHORD_NAME_NONE);
+    check(MASK(2, 9), 2, -1, 0, "P5", CHORD_NAME_INTERVAL);
+    check(MASK(2, 5), 2, -1, 0, "m3", CHORD_NAME_INTERVAL);
+    check(MASK(9, 2), 9, -1, 0, "P4", CHORD_NAME_INTERVAL);
+    /* triads and sevenths, root position */
+    check(MASK(0, 4, 7), 0, -1, 0, "C", CH);
+    check(MASK(2, 5, 9), 2, -1, 0, "Dm", CH);
+    check(MASK(11, 2, 5), 11, -1, 0, "Bdim", CH);
+    check(MASK(2, 5, 9, 0), 2, 2, C_MAJOR, "Dm7", CH);  /* mock-up: Dm7 */
+    check(MASK(7, 11, 2, 5), 7, -1, 0, "G7", CH);
+    check(MASK(0, 4, 7, 11), 0, -1, 0, "Cmaj7", CH);
+    /* slash chord: inversion */
+    check(MASK(0, 4, 7), 4, -1, 0, "C/E", CH);
+    check(MASK(7, 11, 2, 5), 11, -1, 0, "G7/B", CH);
+    /* missing fifth allowed on sevenths only */
+    check(MASK(7, 11, 5), 7, -1, 0, "G7", CH);
+    check(MASK(0, 4, 11), 0, -1, 0, "Cmaj7", CH);
+    check(MASK(5, 9, 2), 5, -1, 0, "Dm/F", CH);      /* not F6 without fifth */
+    /* the ambiguity table in CHORD-DIAL.org */
+    check(MASK(0, 4, 7, 9), 0, -1, 0, "C6", CH);         /* or Am7/C */
+    check(MASK(0, 4, 7, 9), 9, -1, 0, "Am7", CH);        /* bass decides */
+    check(MASK(0, 2, 7), 0, -1, 0, "Csus2", CH);         /* or Gsus4/C */
+    check(MASK(0, 2, 7), 7, -1, 0, "Gsus4", CH);
+    check(MASK(0, 3, 6, 9), 0, -1, 0, "Cdim7", CH);       /* symmetric: bass decides */
+    check(MASK(0, 4, 8), 4, -1, 0, "Eaug", CH);
+    /* key tie-break when the bass is no root: C Eb Gb Bb over Gb is
+       Cm7b5/F# or Ebm6/F#; the key root decides, "~" marks the doubt */
+    check(MASK(0, 3, 6, 10), 6, 0, C_MINOR, "Cm7b5/F#", AMB);
+    check(MASK(0, 3, 6, 10), 6, 3, 0x6ad, "D#m6/F#", AMB);
+    check(MASK(0, 3, 6, 10), 6, -1, 0, "D#m6/F#", AMB);  /* no key: simpler shape */
+    check(MASK(0, 4, 7, 11, 2, 6), 0, -1, 0, "Cmaj9#11", CH);
+    /* no good match: show nothing */
+    check(MASK(0, 1, 2), 0, -1, 0, "", CHORD_NAME_NONE);
+    check(MASK(0, 1, 6, 7), 0, -1, 0, "", CHORD_NAME_NONE);
+    /* bass not sounding: lowest pitch class used */
+    check(MASK(0, 4, 7), 3, -1, 0, "C", CH);
+    /* fits in the buffer */
+    {
+        char out[CHORD_NAME_LEN];
+        chord_name(MASK(1, 5, 8, 0, 3, 7), 8, -1, 0, out);
+        assert(strlen(out) < CHORD_NAME_LEN);
+    }
+    puts("chord name test passed");
+    return 0;
+}

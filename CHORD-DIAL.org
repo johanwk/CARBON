@@ -110,3 +110,28 @@ useless. Two complementary approaches:
 - MIDI: large clusters may get odd names; acceptable for eye candy.
 - No harmonic history: no functional analysis (e.g. V7 vs
   substitution). Out of scope.
+
+* Implementation (branch work/chord-dial)
+- Opening: long-press a VOICE track, then turn Motion Start past
+  Settings: tracker p1-4, Settings, *dial* (page 5). DRUM tracks
+  have no dial. Track select follows (DRUM -> Settings).
+- Fits the 238 px grid square (not 320 px): dial r=72, discs r=13.
+  Header, 8-step strip (group of 8 around the playhead), dial with key
+  and chord name in the centre, footer with step and legend.
+- Data: =outproc_get_sounding= (notes now), =outproc_take_heard= (notes
+  attacked since the last poll, atomic swap), =outproc_get_key=,
+  =cvproc_get_out= (pitch, gate, pair). Display only; the RT path gains
+  one OR per note-on.
+- Window: notes heard during the current step add up and clear at the
+  next step (arps show as their chord). Stopped: live notes only.
+- CV colours: outputs A-D red/green/blue/yellow when the output's pair is
+  one of the track's CV routes; otherwise MIDI orange. Octave option A.
+- Naming: =src/seq/chord_name.c=, 30 shapes. Fifth may be omitted only
+  in chords with a seventh (F A D = Dm/F, not F6). "~" when another root
+  ties on bass and completeness (e.g. C Eb Gb Bb over F#).
+  Bass rule decides C6 vs Am7/C and dim7/aug, without "~".
+- Cost: +4.7 KB flash, ~180 B RAM/CCM.
+- Tests: tests/chord_name_test.c.in, test_chord_dial in root_ui_test;
+  screenshots 29-chord-dial-cv, 30-chord-dial-midi.
+- Not yet: hardware check; source-chord naming for Arp Speed Chord;
+  user guide section; split discs for two outputs on one pitch class.

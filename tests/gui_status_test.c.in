@@ -128,6 +128,11 @@ static void test_cold_gui_init(void) {
         before=rectangles;assert(!gui_draw_preview_grids() && rectangles==before);
     }
 }
+/* chord dial snapshots (display only) */
+void outproc_get_sounding(int track,uint32_t n[4]) {n[0]=n[1]=n[2]=n[3]=0;}
+void outproc_take_heard(int track,uint32_t n[4]) {n[0]=n[1]=n[2]=n[3]=0;}
+void outproc_get_key(int track,int *root,int *tonality) {*root=-1;*tonality=0;}
+int cvproc_get_out(int out,int *pair,int *note,int *gate) {return 0;}
 int main(void) {
     test_cold_gui_init();
     test_details_layout();

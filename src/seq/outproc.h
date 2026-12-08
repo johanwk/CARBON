@@ -22,6 +22,7 @@
 #define OUTPROC_H
 
 #include "../midi/midi_utils.h"
+#include <inttypes.h>
 
 // output delivery
 #define OUTPROC_DELIVER_A 0
@@ -57,6 +58,14 @@ void outproc_deliver_glide(int scene, int track, struct midi_msg *msg, int durat
 
 // stop all notes on a track
 void outproc_stop_all_notes(int track);
+
+// Display only (chord dial). Note sets are 128 bits, bit n = output note n.
+// Notes sounding now on a track (after scale/root/transpose).
+void outproc_get_sounding(int track, uint32_t notes[4]);
+// Notes attacked since the previous call (cleared by the read).
+void outproc_take_heard(int track, uint32_t notes[4]);
+// Key that quantizes the track now: root 0-11 or -1 (off), tonality SCALE_*.
+void outproc_get_key(int track, int *root, int *tonality);
 
 #endif
 
