@@ -265,7 +265,16 @@ static void test_region_to_third_view(void) {
         assert(sedits.event_pos==-1 && sedits.region_filter==-1 && sedits.step_pos==5);
         assert(slanes.on && !step_details_preference);
         assert(drum ? (lane_gui_on && !trk_gui_on) : (trk_gui_on==1 && !lane_gui_on));
-        if(!drum) {step_edit_toggle_details();assert(slanes.on==2 && trk_gui_on==2);}  /* chord dial */
+        if(!drum) {
+            step_edit_toggle_details();assert(slanes.on==2 && trk_gui_on==2);  /* chord dial */
+            int t,st;assert(step_edit_get_cursor(&t,&st) && st==5);
+            /* the dial classifies the edited step's slots: Scn gate blocks later notes */
+            struct track_event ev[SEQ_TRACK_POLY]={{.type=SONG_EVENT_NOTE},
+                {.type=SONG_EVENT_SCENE,.data0=1u<<sedits.scene},{.type=SONG_EVENT_NOTE},
+                {.type=SONG_EVENT_PROBABILITY,.data0=40},{.type=SONG_EVENT_NOTE}};
+            assert(conditional_display_notes(ev,SEQ_TRACK_POLY,sedits.scene)==(0x05u|0x10u<<8));
+            assert(conditional_display_notes(ev,SEQ_TRACK_POLY,(sedits.scene+1)%6)==0x01u);
+        }
         step_edit_toggle_details();assert(!slanes.on && !step_details_preference && !trk_gui_on);
     }
     region_mode=0;test_track_type=SONG_TRACK_TYPE_VOICE;

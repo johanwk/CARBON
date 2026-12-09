@@ -118,6 +118,21 @@ int main(void) {
         conditional_slot(&state,&visit,&gate);
         assert((state.random!=saved)==!!(mask&(1<<scene)));
     }
+    {   /* display walk: always / maybe / never, gates block later slots */
+        struct track_event ev[6] = {
+            {.type = SONG_EVENT_NOTE}, {.type = SONG_EVENT_SCENE, .data0 = 0x05},
+            {.type = SONG_EVENT_NOTE}, {.type = SONG_EVENT_PROBABILITY, .data0 = 30},
+            {.type = SONG_EVENT_NOTE}, {.type = SONG_EVENT_NOTE}};
+        assert(conditional_display_notes(ev, 6, 0) == (0x05u | 0x3000u));
+        assert(conditional_display_notes(ev, 6, 1) == 0x01u);   /* Scn fails */
+        assert(conditional_display_notes(ev, 6, 9) == 0x01u);   /* bad scene */
+        ev[3].data0 = 100; assert(conditional_display_notes(ev, 6, 2) == 0x35u);
+        ev[3].data0 = 0; assert(conditional_display_notes(ev, 6, 2) == 0x05u);
+        ev[3].type = SONG_EVENT_NON_PRE; assert(conditional_display_notes(ev, 6, 2) == 0x3005u);
+        ev[3].type = SONG_EVENT_PRE; assert(conditional_display_notes(ev, 6, 2) == 0x3005u);
+        ev[3].type = SONG_EVENT_EUCLIDEAN; assert(conditional_display_notes(ev, 6, 2) == 0x3005u);
+        ev[3].type = SONG_EVENT_NULL; assert(conditional_display_notes(ev, 6, 2) == 0x35u);
+    }
     puts("conditional tests passed");
     return 0;
 }

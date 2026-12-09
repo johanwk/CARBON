@@ -36,6 +36,7 @@
 #include "../seq/root_out.h"
 #include "../seq/outproc.h"
 #include "../seq/chord_name.h"
+#include "../seq/conditional.h"
 #include "../cvproc.h"
 #include "../util/log.h"
 #include "../util/panel_utils.h"
@@ -320,6 +321,8 @@ struct gui_state {
     uint32_t chord_disc[12];  // drawn disc key (colour, flags, text)
     uint8_t chord_strip[8];  // drawn strip square state
     uint32_t chord_notes[4];  // notes heard in the current step window
+    uint32_t chord_last_heard[4];  // heard at the previous poll (step-edge race)
+    uint32_t chord_maybe[4];  // gated notes (Prb/Euc/Pre/Non-Pre) not heard: dim
     int16_t chord_step;  // step of the window, -1 = none
     uint8_t chord_track;
     // refresh stuff
@@ -1317,6 +1320,7 @@ static int gui_draw_tracker(int full) {
 #define GUI_CHORD_OUT_OF_KEY 0xff303030
 #define GUI_CHORD_IN_KEY 0xff808080
 #define GUI_CHORD_ROOT 0xffeeeeee
+#define GUI_CHORD_MAYBE 0xff5a3a14  // dim fill: behind Prb/Euc/Pre/Non-Pre
 #define GUI_CHORD_ALIEN 0xffff3030  // sounding outside the scale
 static const int8_t gui_chord_dx[12]={0,36,62,72,62,36,0,-36,-62,-72,-62,-36};
 static const int8_t gui_chord_dy[12]={-72,-62,-36,0,36,62,72,62,36,0,-36,-62};
@@ -1343,17 +1347,33 @@ static int gui_chord_edit_step(int track) {
     if(!step_edit_get_cursor(&t,&step) || t!=track) return -1;
     return step&(SEQ_NUM_STEPS-1);
 }
-static void gui_chord_collect_edit(int track,int step) {
-    struct track_event e;
-    memset(gstate.chord_notes,0,sizeof(gstate.chord_notes));
-    gstate.chord_track=track;gstate.chord_step=-3;  // a later live window restarts
+static int gui_chord_step_classes(int scene,int track,int step,struct track_event *ev) {
+    for(int i=0;i<SEQ_TRACK_POLY;i++)
+        if(song_get_step_event(scene,track,step,i,&ev[i])!=0) ev[i].type=SONG_EVENT_NULL;
+    (void)track;(void)step;
+    return conditional_display_notes(ev,SEQ_TRACK_POLY,scene);
+}
+static void gui_chord_add(uint32_t *set,int note) {
+    if(note>=0 && note<128) set[note>>5]|=1u<<(note&31);
+}
+// Stored step: always notes -> chord_notes, maybe notes -> chord_maybe.
+static void gui_chord_stored(int scene,int track,int step,uint32_t *always,uint32_t *maybe) {
+    struct track_event ev[SEQ_TRACK_POLY];
+    int m=gui_chord_step_classes(scene,track,step,ev);
     for(int i=0;i<SEQ_TRACK_POLY;i++) {
-        if(song_get_step_event(seq_ctrl_get_scene(),track,step,i,&e)!=0 || e.type!=SONG_EVENT_NOTE) continue;
-        int note=outproc_preview_pitch(track,e.data0);
-        if(note>=0 && note<128) gstate.chord_notes[note>>5]|=1u<<(note&31);
+        if(m>>i&1) gui_chord_add(always,outproc_preview_pitch(track,ev[i].data0));
+        else if(m>>(i+8)&1) gui_chord_add(maybe,outproc_preview_pitch(track,ev[i].data0));
     }
 }
-// Collect the notes of the current step window (cleared at step change).
+static void gui_chord_collect_edit(int track,int step) {
+    memset(gstate.chord_notes,0,sizeof(gstate.chord_notes));
+    memset(gstate.chord_maybe,0,sizeof(gstate.chord_maybe));
+    gstate.chord_track=track;gstate.chord_step=-3;  // a later live window restarts
+    gui_chord_stored(seq_ctrl_get_scene(),track,step,gstate.chord_notes,gstate.chord_maybe);
+}
+// Running: notes attacked during the current step (heard; a note held over
+// from the previous step does not count), plus dim discs for maybe notes of
+// the stored step that did not fire. Stopped: live notes only.
 static void gui_chord_collect(int track) {
     uint32_t heard[4],now[4];
     outproc_take_heard(track,heard);
@@ -1362,9 +1382,22 @@ static void gui_chord_collect(int track) {
     if(track!=gstate.chord_track || step!=gstate.chord_step || step<0) {
         gstate.chord_track=track;gstate.chord_step=step;
         memset(gstate.chord_notes,0,sizeof(gstate.chord_notes));
+        memset(gstate.chord_maybe,0,sizeof(gstate.chord_maybe));
         if(step<0) {memcpy(gstate.chord_notes,now,sizeof(now));return;}  // stopped: live notes
+        // A note attacked just before the GUI saw the step change still counts
+        // if it was heard at the previous poll and is still sounding.
+        for(int i=0;i<4;i++) gstate.chord_notes[i]=gstate.chord_last_heard[i]&now[i];
+        uint32_t always[4]={0};
+        gui_chord_stored(seq_engine_get_current_scene(),track,step&63,always,gstate.chord_maybe);
     }
-    for(int i=0;i<4;i++) gstate.chord_notes[i]|=heard[i]|now[i];
+    memcpy(gstate.chord_last_heard,heard,sizeof(heard));
+    for(int i=0;i<4;i++) {
+        gstate.chord_notes[i]|=heard[i];
+        gstate.chord_maybe[i]&=~gstate.chord_notes[i];
+    }
+}
+static int gui_chord_maybe(int note) {
+    return note>=0 && note<128 && (gstate.chord_maybe[note>>5]>>(note&31)&1);
 }
 static int gui_chord_has(int note) {
     return note>=0 && note<128 && (gstate.chord_notes[note>>5]>>(note&31)&1);
@@ -1378,10 +1411,8 @@ static uint8_t gui_chord_strip_state(int scene,int track,int step,int live) {
     int pattern=seq_engine_get_effective_pattern_type(track);
     if(!(pattern==PATTERN_AS_RECORDED && seq_engine_get_effective_euclidean_density(track)>=SEQ_EUCLIDEAN_DENSITY_MAX) &&
             !pattern_get_step_enable(scene,track,pattern,step)) return 0;
-    struct track_event e;
-    for(int i=0;i<SEQ_TRACK_POLY;i++)
-        if(song_get_step_event(scene,track,step,i,&e)==0 && e.type==SONG_EVENT_NOTE) return 2;
-    return 1;
+    struct track_event ev[SEQ_TRACK_POLY];
+    return gui_chord_step_classes(scene,track,step,ev) ? 2 : 1;  // Scn/Prb 0: no notes
 }
 // Cached text row r of the dial view (clock_help_rows is free here).
 static int gui_chord_text(int r,int x,int y,int w,const char *text,uint32_t fg) {
@@ -1398,7 +1429,7 @@ static int gui_draw_chord(int track,int full) {
     int x0=gstate.GUI_GRID_X+2,y0=gstate.GUI_GRID_Y+2;
     int cx=gstate.GUI_GRID_X+gstate.GUI_GRID_W/2,cy=gstate.GUI_GRID_Y+126;
     int live=seq_ctrl_get_run_state() && scene==seq_engine_get_current_scene();
-    char text[30],name[CHORD_NAME_LEN+2];
+    char text[30],name[CHORD_NAME_LEN+6];
     if(full) {
         memset(gstate.chord_disc,0xff,sizeof(gstate.chord_disc));
         memset(gstate.chord_strip,0xff,sizeof(gstate.chord_strip));
@@ -1423,11 +1454,16 @@ static int gui_draw_chord(int track,int full) {
         }
     // Per pitch class: lowest/highest octave and the colour.
     int8_t low[12],high[12];int8_t out_of[12];
-    uint16_t mask=0;int bass=-1;
+    uint16_t mask=0,maybe=0;int bass=-1;
     for(int i=0;i<12;i++) {low[i]=127;high[i]=-1;out_of[i]=-1;}
     for(int n=0;n<128;n++) if(gui_chord_has(n)) {
         int pc=n%12;mask|=1u<<pc;
         if(bass<0) bass=pc;
+        if(n/12<low[pc]) low[pc]=n/12;
+        if(n/12>high[pc]) high[pc]=n/12;
+    }
+    for(int n=0;n<128;n++) if(gui_chord_maybe(n) && !(mask>>(n%12)&1)) {
+        int pc=n%12;maybe|=1u<<pc;
         if(n/12<low[pc]) low[pc]=n/12;
         if(n/12>high[pc]) high[pc]=n/12;
     }
@@ -1461,7 +1497,7 @@ static int gui_draw_chord(int track,int full) {
     }
     // Discs
     for(int k=0;k<12;k++) {
-        int pc=(base+k)%12,in_key=scale>>pc&1,on=mask>>pc&1;
+        int pc=(base+k)%12,in_key=scale>>pc&1,on=mask>>pc&1,dim=maybe>>pc&1;
         uint32_t ring=pc==base && (root>=0 || tonality!=SCALE_CHROMATIC) ? GUI_CHORD_ROOT :
             in_key ? GUI_CHORD_IN_KEY : GUI_CHORD_OUT_OF_KEY;
         uint32_t fill=GUI_TEXT_BG_COLOR,fg=in_key ? GUI_FONT_COLOR_GREY : GUI_FONT_COLOR_NORMAL_DIM;
@@ -1472,6 +1508,11 @@ static int gui_draw_chord(int track,int full) {
             else if(ring!=GUI_CHORD_ROOT) ring=fill;
             fg=GUI_TEXT_BG_COLOR;
             // option A: lowest octave, "+" when more octaves sound
+            snprintf(label,sizeof(label),"%d%s",low[pc]-1,high[pc]>low[pc] ? "+" : "");
+        } else if(dim) {  // "sometimes sounds": dimmed fill, colour of the track
+            fill=GUI_CHORD_MAYBE;
+            if(!in_key) ring=GUI_CHORD_ALIEN;
+            fg=GUI_FONT_COLOR_NORMAL;
             snprintf(label,sizeof(label),"%d%s",low[pc]-1,high[pc]>low[pc] ? "+" : "");
         } else snprintf(label,sizeof(label),"%s",scale_root_name(pc));
         uint32_t key=(ring&0xffffff)^(fill<<8)^((uint32_t)on<<31)^((uint32_t)label[0]<<1)^
@@ -1485,7 +1526,7 @@ static int gui_draw_chord(int track,int full) {
         struct gfx_label *l=&gstate.clock_help_label;
         memset(l,0,sizeof(*l));
         l->x=x-len*4;l->y=y-5;l->w=len*8;l->h=10;l->font=GFX_FONT_SMALLTEXT_8X10;
-        l->fg_color=on ? GUI_TEXT_BG_COLOR : fg;l->bg_color=fill;
+        l->fg_color=fg;l->bg_color=fill;
         snprintf(l->text,sizeof(l->text),"%s",label);
         gfx_draw_string(l);
         dirty=1;
@@ -1501,6 +1542,7 @@ static int gui_draw_chord(int track,int full) {
         dirty|=gui_chord_text(3,cx-len*4,cy-16,len*8,text,GUI_FONT_COLOR_GREY);
         int f=chord_name(mask,bass,root>=0 || tonality!=SCALE_CHROMATIC ? base : -1,scale,name);
         if(f&CHORD_NAME_AMBIGUOUS) strcat(name,"~");
+        if(maybe) strcat(name,"(+)");  // name the always notes; (+) = maybe notes
         len=strlen(name);
         // Blank the line first only when the name changes (one cached row).
         snprintf(text,sizeof(text),"%s",name);

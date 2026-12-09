@@ -116,4 +116,36 @@ static inline void conditional_commit(struct conditional_state *state,
     if(visit->contributed) state->history = visit->any_true;
 }
 
+/* Display-only walk with the rules of conditional_slot(); reads no state and
+ * draws nothing. Per NOTE slot: always (bit i), maybe (bit i+8) when behind a
+ * Prb 1-99/Euc/Pre/Non-Pre gate, never (no bit) behind a failing Scn or Prb 0.
+ */
+static inline unsigned conditional_display_notes(const struct track_event *events,
+        int count, unsigned scene) {
+    unsigned mask = 0;
+    int i, cls = 2;
+    for(i = 0; i < count && cls; i ++) {
+        switch(events[i].type) {
+            case SONG_EVENT_SCENE:
+                if(scene >= SEQ_NUM_SCENES || !(events[i].data0 & (1u << scene))) cls = 0;
+                break;
+            case SONG_EVENT_PROBABILITY:
+                if(events[i].data0 == 0) cls = 0;
+                else if(events[i].data0 < 100) cls = 1;
+                break;
+            case SONG_EVENT_EUCLIDEAN:
+            case SONG_EVENT_PRE:
+            case SONG_EVENT_NON_PRE:
+                cls = 1;
+                break;
+            case SONG_EVENT_NOTE:
+                mask |= cls == 2 ? 1u << i : 1u << (i + 8);
+                break;
+            default:
+                break;
+        }
+    }
+    return mask;
+}
+
 #endif

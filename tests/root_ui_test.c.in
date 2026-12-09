@@ -684,6 +684,48 @@ static void test_chord_dial(void) {
         assert(!gui_chord_has(expect+1));
         dial_edit_track=-1;dial_transpose=0;
     }
+    /* Step conditions: Scn mask blocks later slots; Prb/Euc/Pre/Non-Pre = maybe */
+    {
+        struct track_event keep[SEQ_TRACK_POLY];memcpy(keep,lane_ev[10],sizeof(keep));
+        memset(lane_ev[10],0,sizeof(keep));
+        lane_ev[10][0]=LN(60,100);                                    /* always */
+        lane_ev[10][1]=(struct track_event){.type=SONG_EVENT_SCENE,.data0=0x02};  /* scene 2 only */
+        lane_ev[10][2]=LN(64,100);
+        dial_edit_track=0;dial_edit_step=10;ui_scene=0;memset(dial_now,0,16);
+        gstate.clock_help_drawn=0;gui_draw_clock_help();
+        assert(gui_chord_has(60) && !gui_chord_has(64) && !gui_chord_maybe(64));
+        ui_scene=1;gui_draw_clock_help();                               /* bit set: passes */
+        assert(gui_chord_has(64));ui_scene=0;
+        lane_ev[10][0]=(struct track_event){.type=SONG_EVENT_SCENE,.data0=0x02};  /* gate first */
+        gui_draw_clock_help();assert(!gui_chord_has(60) && !gui_chord_maybe(60));
+        assert(gstate.clock_help_rows[4][0]=='0');                    /* no name */
+        /* Prb 50: maybe (dim), named without it plus "(+)"; Prb 100 always; Prb 0 never */
+        lane_ev[10][0]=LN(60,100);lane_ev[10][1]=LN(64,100);lane_ev[10][2]=LN(67,100);
+        lane_ev[10][3]=(struct track_event){.type=SONG_EVENT_PROBABILITY,.data0=50};
+        lane_ev[10][4]=LN(71,100);
+        gui_draw_clock_help();
+        assert(gui_chord_has(67) && !gui_chord_has(71) && gui_chord_maybe(71));
+        assert(!strncmp(gstate.clock_help_rows[4],"C(+)0",5));
+        lane_ev[10][3].data0=100;gui_draw_clock_help();assert(gui_chord_has(71));
+        lane_ev[10][3].data0=0;gui_draw_clock_help();assert(!gui_chord_has(71) && !gui_chord_maybe(71));
+        for(int t=SONG_EVENT_EUCLIDEAN;t<=SONG_EVENT_NON_PRE;t++) {
+            lane_ev[10][3]=(struct track_event){.type=t};gui_draw_clock_help();
+            assert(!gui_chord_has(71) && gui_chord_maybe(71));
+        }
+        /* Running overview: a note held over from the previous step does not count */
+        dial_edit_track=-1;ui_running=1;gstate.active_step[0]=10;
+        {int n[1]={50};dial_set(dial_now,n,1);}                        /* held, not heard */
+        gui_draw_clock_help();
+        assert(!gui_chord_has(50) && gui_chord_maybe(71) && !gui_chord_has(60));
+        {int n[1]={71};dial_set(dial_heard,n,1);}gui_draw_clock_help();  /* maybe fired */
+        assert(gui_chord_has(71) && !gui_chord_maybe(71));
+        /* Scn blocks the playing step: nothing to show */
+        lane_ev[10][0]=(struct track_event){.type=SONG_EVENT_SCENE,.data0=0x02};
+        gstate.active_step[0]=11;gui_draw_clock_help();gstate.active_step[0]=10;gui_draw_clock_help();
+        assert(!gui_chord_has(50) && !gui_chord_maybe(71) && !gui_chord_maybe(64));
+        ui_running=0;memset(dial_now,0,16);
+        memcpy(lane_ev[10],keep,sizeof(keep));
+    }
     /* paging back from the dial while stopped and in Step Edit */
     dial_edit_track=0;gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
     assert(gui_draw_clock_help());

@@ -147,3 +147,22 @@ useless. Two complementary approaches:
   tracker does.
 - Implementation: slanes.on == 2 in step_edit.c; gui trk_edit == 2
   draws gui_draw_chord(track) in the grid area.
+
+* Step conditions (Scn/Prb/Euc/Pre/Non-Pre)
+- Display walk: =conditional_display_notes()= in conditional.h, same slot
+  order and blocking as =conditional_slot()=, but reads no engine state
+  (no PRNG draw, cycle or history). Per NOTE slot:
+  - always: no gate before it, Prb 100, or a Scn gate that passes
+  - maybe: behind Prb 1-99, Euc, Pre or Non-Pre
+  - never: behind a failing Scn gate or Prb 0
+- Drawing: always = full colour; maybe = dim filled disc (fixed level,
+  not scaled by %); never = not shown. The chord name uses only the
+  always notes; "(+)" is appended when maybe notes exist.
+- Step Edit (and the overview while Step Edit is on the track): stored
+  step, edited scene. Stopped without Step Edit: live notes.
+- Running: notes attacked (heard) during the step; a note held over from
+  the previous step does not count. Maybe notes of the stored step that
+  did not fire show dim. Strip: a step whose notes are all "never" shows
+  as enabled without notes.
+- Tests: conditional_test, editor_test (region -> dial), test_chord_dial;
+  screenshots 33-chord-dial-prb, 34-chord-dial-scn (count 68).

@@ -552,6 +552,28 @@ int main(int argc,char **argv) {
         }
         step_edit_adjust_cursor(7,0);                    /* Start: step 12, dial stays */
         settle(); if(gstate.trk_edit!=2 || gstate.trk_edit_step!=11) {fprintf(stderr,"dial lost on step move\n");bad=1;}
+        {   /* step conditions: Prb step (B dim, "C(+)"), Scn-blocked step (empty) */
+            struct track_event keep[2][SEQ_TRACK_POLY];
+            memcpy(keep[0],fx_events[13],sizeof(keep[0]));memcpy(keep[1],fx_events[14],sizeof(keep[1]));
+            memset(fx_events[13],0,sizeof(keep[0]));memset(fx_events[14],0,sizeof(keep[1]));
+            struct track_event *p=fx_events[13],*q=fx_events[14];
+            p[0]=(struct track_event){SONG_EVENT_NOTE,60,96,SEQ_START_DELAY_INHERIT,24};
+            p[1]=(struct track_event){SONG_EVENT_NOTE,64,90,SEQ_START_DELAY_INHERIT,24};
+            p[2]=(struct track_event){SONG_EVENT_NOTE,67,90,SEQ_START_DELAY_INHERIT,24};
+            p[3]=(struct track_event){SONG_EVENT_PROBABILITY,50,0,0,0};
+            p[4]=(struct track_event){SONG_EVENT_NOTE,71,80,SEQ_START_DELAY_INHERIT,24};
+            q[0]=(struct track_event){SONG_EVENT_SCENE,0x02,0,0,0};     /* scene 2 only */
+            q[1]=(struct track_event){SONG_EVENT_NOTE,60,96,SEQ_START_DELAY_INHERIT,24};
+            q[2]=(struct track_event){SONG_EVENT_NOTE,64,90,SEQ_START_DELAY_INHERIT,24};
+            step_edit_adjust_cursor(2,0); settle();
+            if(gstate.trk_edit_step!=13 || !gui_chord_has(67) || gui_chord_has(71) || !gui_chord_maybe(71))
+                {fprintf(stderr,"dial Prb step wrong\n");bad=1;}
+            bad|=shot(argv[1],"33-chord-dial-prb",screen);
+            step_edit_adjust_cursor(1,0); settle();
+            if(gui_chord_has(60) || gui_chord_maybe(60)) {fprintf(stderr,"dial Scn step not blocked\n");bad=1;}
+            bad|=shot(argv[1],"34-chord-dial-scn",screen);
+            memcpy(fx_events[13],keep[0],sizeof(keep[0]));memcpy(fx_events[14],keep[1],sizeof(keep[1]));
+        }
         step_edit_toggle_details();                      /* back to compact */
         settle(); if(gstate.trk_edit) {fprintf(stderr,"dial did not close\n");bad=1;}
         step_edit_set_enable(0);
