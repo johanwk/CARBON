@@ -135,3 +135,15 @@ useless. Two complementary approaches:
   screenshots 29-chord-dial-cv, 30-chord-dial-midi.
 - Not yet: hardware check; source-chord naming for Arp Speed Chord;
   user guide section; split discs for two outputs on one pitch class.
+
+* Step Edit view (fourth long-press view, VOICE tracks)
+- Long-press Edit cycles: compact -> expanded -> tracker -> *chord dial*
+  -> compact. DRUM tracks keep lanes as the third view (no dial).
+- Editing is unchanged: Transpose (all notes, or the selected slot),
+  Velocity, Gate etc. work as in the tracker view; the dial redraws
+  with the step's notes as they would sound (scale/root/transpose).
+- Start moves between steps and stays on the dial; Shift+Start selects
+  the slot. Region (Shift+Start past All) leaves the dial, as the
+  tracker does.
+- Implementation: slanes.on == 2 in step_edit.c; gui trk_edit == 2
+  draws gui_draw_chord(track) in the grid area.

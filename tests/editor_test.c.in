@@ -264,8 +264,9 @@ static void test_region_to_third_view(void) {
         step_edit_toggle_details();
         assert(sedits.event_pos==-1 && sedits.region_filter==-1 && sedits.step_pos==5);
         assert(slanes.on && !step_details_preference);
-        assert(drum ? (lane_gui_on && !trk_gui_on) : (trk_gui_on && !lane_gui_on));
-        step_edit_toggle_details();assert(!slanes.on && !step_details_preference);
+        assert(drum ? (lane_gui_on && !trk_gui_on) : (trk_gui_on==1 && !lane_gui_on));
+        if(!drum) {step_edit_toggle_details();assert(slanes.on==2 && trk_gui_on==2);}  /* chord dial */
+        step_edit_toggle_details();assert(!slanes.on && !step_details_preference && !trk_gui_on);
     }
     region_mode=0;test_track_type=SONG_TRACK_TYPE_VOICE;
 }
@@ -526,6 +527,16 @@ static void test_lane_edit(void) {
     /* Region (Shift+Start to -2) leaves the tracker drawing */
     sedits.event_pos=-1;step_edit_adjust_cursor(-1,1);assert(!trk_gui_on);
     sedits.event_pos=-1;
+    /* fourth view (VOICE): chord dial; Start moves the step and keeps it */
+    step_edit_toggle_details(); assert(slanes.on==2 && trk_gui_on==2);
+    sedits.step_pos=3;step_edit_adjust_cursor(1,0);assert(trk_gui_on==2 && trk_gui_step==4);
+    step_edit_adjust_cursor(1,1);assert(trk_gui_on==2);                /* slot select too */
+    sedits.event_pos=-1;
+    /* DRUM shows lanes in the dial position; back to VOICE: the dial */
+    test_track_type=SONG_TRACK_TYPE_DRUM;step_edit_update_display();
+    assert(lane_gui_on && !trk_gui_on);
+    test_track_type=SONG_TRACK_TYPE_VOICE;step_edit_update_display();
+    assert(trk_gui_on==2);
     step_edit_toggle_details(); assert(!slanes.on && !trk_gui_on);
     step_details_preference=0;
 }

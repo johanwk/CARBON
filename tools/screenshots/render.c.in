@@ -539,6 +539,21 @@ int main(int argc,char **argv) {
         boot(screen); step_edit_set_enable(1); step_edit_adjust_cursor(4,0); /* step 5: C E G */
         gui_track_overview_open(0); gui_overview_page(9);
         bad|=shot(argv[1],"31-chord-dial-edit",screen);
+        gui_clock_help_set(0);
+        /* Step Edit fourth view: long-press Edit x3 (expanded, tracker, dial) */
+        step_edit_toggle_details(); step_edit_toggle_details(); step_edit_toggle_details();
+        if(gstate.trk_edit!=2) {fprintf(stderr,"edit dial view not active\n");bad=1;}
+        bad|=shot(argv[1],"32-step-edit-chord-dial",screen);
+        {   /* Transpose: all notes +1 (fixture made writable, then restored) */
+            struct track_event keep[SEQ_TRACK_POLY]; memcpy(keep,fx_events[4],sizeof(keep));
+            fx_writable=1; step_edit_adjust_note(1,0); settle();
+            if(!gui_chord_has(61) || gui_chord_has(60)) {fprintf(stderr,"dial did not follow transpose\n");bad=1;}
+            memcpy(fx_events[4],keep,sizeof(keep)); fx_writable=0;
+        }
+        step_edit_adjust_cursor(7,0);                    /* Start: step 12, dial stays */
+        settle(); if(gstate.trk_edit!=2 || gstate.trk_edit_step!=11) {fprintf(stderr,"dial lost on step move\n");bad=1;}
+        step_edit_toggle_details();                      /* back to compact */
+        settle(); if(gstate.trk_edit) {fprintf(stderr,"dial did not close\n");bad=1;}
         step_edit_set_enable(0);
         gui_clock_help_set(0);
     }

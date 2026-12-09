@@ -1197,7 +1197,7 @@ void gui_trk_edit_set(int on,int track,int step,int slot) {
     gstate.trk_edit_track=seq_utils_clamp(track,0,SEQ_NUM_TRACKS-1);
     gstate.trk_edit_step=step&(SEQ_NUM_STEPS-1);
     gstate.trk_edit_slot=seq_utils_clamp(slot,-1,SEQ_TRACK_POLY-1);
-    gstate.trk_edit=1;
+    gstate.trk_edit=on==2 ? 2 : 1;  // 1 tracker, 2 chord dial
 }
 static int gui_draw_tracker(int full) {
     int edit=gstate.trk_edit && !gstate.clock_help;
@@ -1392,8 +1392,8 @@ static int gui_chord_text(int r,int x,int y,int w,const char *text,uint32_t fg) 
     gui_trk_label(x,y,w,text,fg,GUI_TEXT_BG_COLOR);
     return 1;
 }
-static int gui_draw_chord(int full) {
-    int track=gstate.overview_track,dirty=0;
+static int gui_draw_chord(int track,int full) {
+    int dirty=0;
     int scene=seq_ctrl_get_scene();
     int x0=gstate.GUI_GRID_X+2,y0=gstate.GUI_GRID_Y+2;
     int cx=gstate.GUI_GRID_X+gstate.GUI_GRID_W/2,cy=gstate.GUI_GRID_Y+126;
@@ -1557,11 +1557,11 @@ static int gui_draw_clock_help(void) {
         dirty = 1;
         if(track_view==2) return gui_draw_lanes(1)|dirty;
         if(track_view==3) return gui_draw_tracker(1)|dirty;
-        if(track_view==4) return gui_draw_chord(1)|dirty;
+        if(track_view==4) return gui_draw_chord(gstate.overview_track,1)|dirty;
     }
     if(track_view==2) return gui_draw_lanes(0);
     if(track_view==3) return gui_draw_tracker(0);
-    if(track_view==4) return gui_draw_chord(0);
+    if(track_view==4) return gui_draw_chord(gstate.overview_track,0);
     int top = selected < 12 ? 0 : selected - 11;
     for(int row = 0; row < (track_view ? 14 : 18); row++) {
         char text[30] = {0};
@@ -1631,14 +1631,16 @@ static int gui_draw_clock_help(void) {
     return dirty;
 }
 
-// Tracker edit view: full draw on entry, grid restored on exit.
+// Tracker / chord dial edit view: full draw on entry or view change,
+// grid restored on exit. trk_edit_drawn holds the view drawn (1 or 2).
 static int gui_draw_trk_edit(void) {
-    int full=!gstate.trk_edit_drawn;
+    int full=gstate.trk_edit_drawn!=gstate.trk_edit;
     if(full) {
         gfx_fill_rect(gstate.GUI_GRID_X, gstate.GUI_GRID_Y,
             gstate.GUI_GRID_W, gstate.GUI_GRID_H, GUI_TEXT_BG_COLOR);
-        gstate.trk_edit_drawn=1;
+        gstate.trk_edit_drawn=gstate.trk_edit;
     }
+    if(gstate.trk_edit==2) return gui_draw_chord(gstate.trk_edit_track,full)|full;
     return gui_draw_tracker(full)|full;
 }
 static int gui_trk_edit_restore(void) {
