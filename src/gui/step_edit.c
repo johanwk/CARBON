@@ -305,6 +305,14 @@ int step_edit_get_enable(void) {
     return sedits.enable;
 }
 
+// Display only (chord dial): the edited track and step while enabled.
+int step_edit_get_cursor(int *track, int *step) {
+    if(!sedits.enable) return 0;
+    *track = sedits.track;
+    *step = sedits.step_pos;
+    return 1;
+}
+
 // start and stop step edit mode
 void step_edit_set_enable(int enable) {
     sedits.cci_hint_timeout = 0;

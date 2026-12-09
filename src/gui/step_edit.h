@@ -46,6 +46,8 @@ void step_edit_handle_input(struct midi_msg *msg);
 
 // get whether step edit mode is enabled
 int step_edit_get_enable(void);
+// Display only (chord dial): edited track and step; returns 0 when disabled.
+int step_edit_get_cursor(int *track, int *step);
 
 // start and stop step edit mode
 void step_edit_set_enable(int enable);

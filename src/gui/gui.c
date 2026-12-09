@@ -1336,6 +1336,23 @@ static uint16_t gui_chord_scale_mask(int base,int tonality) {
         if(scale_quantize(i,tonality)==i) mask|=1u<<((base+i)%12);
     return mask;
 }
+// Step Edit on this track: the edited step's notes as they would sound
+// (scale/root/transpose applied), so Transpose edits move round the dial.
+static int gui_chord_edit_step(int track) {
+    int t,step;
+    if(!step_edit_get_cursor(&t,&step) || t!=track) return -1;
+    return step&(SEQ_NUM_STEPS-1);
+}
+static void gui_chord_collect_edit(int track,int step) {
+    struct track_event e;
+    memset(gstate.chord_notes,0,sizeof(gstate.chord_notes));
+    gstate.chord_track=track;gstate.chord_step=-3;  // a later live window restarts
+    for(int i=0;i<SEQ_TRACK_POLY;i++) {
+        if(song_get_step_event(seq_ctrl_get_scene(),track,step,i,&e)!=0 || e.type!=SONG_EVENT_NOTE) continue;
+        int note=outproc_preview_pitch(track,e.data0);
+        if(note>=0 && note<128) gstate.chord_notes[note>>5]|=1u<<(note&31);
+    }
+}
 // Collect the notes of the current step window (cleared at step change).
 static void gui_chord_collect(int track) {
     uint32_t heard[4],now[4];
@@ -1388,7 +1405,12 @@ static int gui_draw_chord(int full) {
         memset(gstate.clock_help_rows,0,sizeof(gstate.clock_help_rows));
         gstate.chord_step=-2;
     }
-    gui_chord_collect(track);
+    int edit_step=gui_chord_edit_step(track);
+    if(edit_step>=0) {
+        uint32_t discard[4];
+        outproc_take_heard(track,discard);
+        gui_chord_collect_edit(track,edit_step);
+    } else gui_chord_collect(track);
     int root,tonality;
     outproc_get_key(track,&root,&tonality);
     int base=root>=0 && root<12 ? root : 0;
@@ -1417,16 +1439,18 @@ static int gui_draw_chord(int full) {
     }
     // Header: track and window
     snprintf(text,sizeof(text),"T%d CHORD %s%s",track+1,cv ? "CV" : "MIDI",
-        live ? " play" : seq_ctrl_get_run_state() ? "" : " (stopped)");
+        edit_step>=0 ? " EDIT" : live ? " play" : seq_ctrl_get_run_state() ? "" : " (stopped)");
     dirty|=gui_chord_text(0,x0,y0,232,text,GUI_FONT_COLOR_NORMAL);
     // 8-step strip: the group of 8 around the playhead (else motion start)
     {
-        int step=live ? gstate.active_step[track]&63 : seq_utils_clamp(song_get_motion_start(scene,track),0,63);
+        int step=edit_step>=0 ? edit_step : live ? gstate.active_step[track]&63 :
+            seq_utils_clamp(song_get_motion_start(scene,track),0,63);
         int group=step/8;
         snprintf(text,sizeof(text),"%02d",group*8+1);
         dirty|=gui_chord_text(1,x0,y0+14,16,text,GUI_FONT_COLOR_GREY);
         for(int i=0;i<8;i++) {
-            uint8_t st=gui_chord_strip_state(scene,track,group*8+i,live);
+            uint8_t st=group*8+i==edit_step ? 3 :
+                gui_chord_strip_state(scene,track,group*8+i,live && edit_step<0);
             st|=(group&7)<<2;  // a new group redraws
             if(st==gstate.chord_strip[i]) continue;
             gstate.chord_strip[i]=st;
@@ -1499,7 +1523,8 @@ static int gui_draw_chord(int full) {
     // Footer: step and legend (CV output colours, or the MIDI colour)
     {
         int y=gstate.GUI_GRID_Y+gstate.GUI_GRID_H-14;
-        if(live) snprintf(text,sizeof(text),"Step %02d/64",(gstate.active_step[track]&63)+1);
+        if(edit_step>=0) snprintf(text,sizeof(text),"Edit %02d/64",edit_step+1);
+        else if(live) snprintf(text,sizeof(text),"Step %02d/64",(gstate.active_step[track]&63)+1);
         else text[0]=0;
         dirty|=gui_chord_text(5,x0,y,96,text,GUI_FONT_COLOR_GREY);
         if(cv) {

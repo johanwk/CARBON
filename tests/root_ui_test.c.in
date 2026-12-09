@@ -615,6 +615,9 @@ static void test_drum_lanes(void) {
     track_type_ui=0;motion_start_ui=0;motion_length_ui=0;
 }
 /* chord dial: outproc/cvproc snapshots */
+static int dial_edit_track=-1,dial_edit_step,dial_transpose;
+int step_edit_get_cursor(int *t,int *st) {if(dial_edit_track<0) return 0;*t=dial_edit_track;*st=dial_edit_step;return 1;}
+int outproc_preview_pitch(int track,int note) {return note+dial_transpose;}
 static uint32_t dial_now[4],dial_heard[4];static int dial_root=-1,dial_scale=0;
 static int dial_cv_note[4]={-1,-1,-1,-1};
 void outproc_get_sounding(int track,uint32_t n[4]) {memcpy(n,dial_now,16);}
@@ -663,6 +666,31 @@ static void test_chord_dial(void) {
     ui_running=0;memset(dial_now,0,16);
     gui_draw_clock_help();
     assert(gstate.clock_help_rows[4][0]=='0');                    /* nothing */
+    /* Step Edit on this track: the edited step's notes, as transposed.
+       lane_ev step 1 (index 0) holds slot notes; transpose moves them. */
+    {
+        int expect=-1;struct track_event e;
+        for(int i=0;i<SEQ_TRACK_POLY;i++)
+            if(song_get_step_event(0,0,0,i,&e)==0 && e.type==SONG_EVENT_NOTE) {expect=e.data0;break;}
+        assert(expect>=0);
+        dial_edit_track=0;dial_edit_step=0;dial_transpose=0;memset(dial_now,0,16);
+        gstate.clock_help_drawn=0;assert(gui_draw_clock_help());
+        assert(strstr(gstate.clock_help_rows[0],"EDIT"));
+        assert(gui_chord_has(expect) && !gui_chord_has(expect+1));
+        dial_transpose=1;assert(gui_draw_clock_help());             /* moves round */
+        assert(gui_chord_has(expect+1) && !gui_chord_has(expect));
+        assert(!gui_draw_clock_help());
+        dial_edit_track=3;gui_draw_clock_help();                     /* other track */
+        assert(!gui_chord_has(expect+1));
+        dial_edit_track=-1;dial_transpose=0;
+    }
+    /* paging back from the dial while stopped and in Step Edit */
+    dial_edit_track=0;gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    assert(gui_draw_clock_help());
+    gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACKER);
+    assert(gui_draw_clock_help());
+    gui_overview_page(2);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
+    assert(gui_draw_clock_help());dial_edit_track=-1;
     /* DRUM track: no dial page; following a DRUM track leaves the dial */
     track_type_ui=SONG_TRACK_TYPE_DRUM;gui_overview_page(-1);
     assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);

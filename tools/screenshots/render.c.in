@@ -149,6 +149,7 @@ static void fx_dial_notes(uint32_t n[4]) {
     if(fx_dial_track==0) for(int i=0;i<4;i++) n[cv[i]>>5]|=1u<<(cv[i]&31);
     else for(int i=0;i<6;i++) n[midi[i]>>5]|=1u<<(midi[i]&31);
 }
+int outproc_preview_pitch(int track,int note) {return note;}
 void outproc_get_sounding(int track,uint32_t n[4]) {fx_dial_track=track;fx_dial_notes(n);}
 void outproc_take_heard(int track,uint32_t n[4]) {n[0]=n[1]=n[2]=n[3]=0;}
 void outproc_get_key(int track,int *root,int *tonality) {
@@ -535,6 +536,10 @@ int main(int argc,char **argv) {
         bad|=shot(argv[1],"29-chord-dial-cv",screen);
         boot(screen); gui_track_overview_open(1); gui_overview_page(9);
         bad|=shot(argv[1],"30-chord-dial-midi",screen);
+        boot(screen); step_edit_set_enable(1); step_edit_adjust_cursor(4,0); /* step 5: C E G */
+        gui_track_overview_open(0); gui_overview_page(9);
+        bad|=shot(argv[1],"31-chord-dial-edit",screen);
+        step_edit_set_enable(0);
         gui_clock_help_set(0);
     }
     return bad;
