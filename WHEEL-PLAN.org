@@ -2,8 +2,8 @@
 #+options: ^:nil -:nil
 
 Priority: Humanize v1 is the NEXT IMPLEMENTATION TASK (see final section).
-Wheel, track magnetism, early notes (negative micro-timing) and the remote
-editing / LLM / WoT idea remain DEFERRED.
+Wheel, track magnetism, early notes (negative micro-timing), the remote
+editing / LLM / WoT idea and CC chord output remain DEFERRED.
 
 * Wheel mode - deferred design proposal
 :PROPERTIES:
@@ -327,6 +327,50 @@ Steps 1-2 are useful without an LLM (live mirror on a big screen).
 - Limits: the LLM's musical judgment is uneven; useful prompts need musical
   vocabulary; firmware SysEx work and the gateway are real effort; a
   conversational loop is slower than turning a knob for small changes.
+
+* Separate future idea: CC chord output (DEFERRED)
+
+Status: DEFERRED (2026-12-08). Record only. Do not implement until the
+user explicitly resumes it.
+
+** Goal
+Play chords on mono/paraphonic synths whose extra oscillators can be
+tuned by CC. Example: Korg Volca Bass, 3 VCOs, pitch CCs 43-45 (to be
+checked against its MIDI chart). The track sends the lowest note as the
+note-on; CCs tune VCO 2 and 3 to the chord intervals.
+
+** First step (no firmware)
+Manual test with step CC events: CCs in earlier slots, then the root
+note, same step. Check that the CCs go out before the note-on (MIDI
+monitor). Measure the CC value for each interval -12..+12 with a tuner.
+Check range, tracking and drift.
+
+** Proposed feature
+- Output mode per track route: "CC chord". Settings: CC number for
+  voice 2 and voice 3; semitone-stepped or calibrated; 25-entry
+  calibration table (-12..+12), stored in the song or config. Presets,
+  e.g. Volca Bass.
+- outproc: collect the note-ons of a track on one tick, after
+  scale/root/transpose and Bias Hrm/Inv. Send the CCs for the intervals
+  of notes 2 and 3 from the lowest note, then one note-on for the lowest
+  note. Note-offs merged the same way.
+- Edge cases: more than 3 notes (keep root + two nearest, or 3rd + 7th);
+  interval out of range (fold by octaves); arp (reset CCs to unison or
+  follow the arp chord); glide/legato (CC changes during a note slide).
+- Chord dial shows the chord as sequenced (before conversion to CCs).
+- Cost: small. A flag per track, a 25-byte table, code near the note-on
+  path in outproc. Most work is the calibration page and tests.
+
+** Candidate synths (from memory, unverified; check MIDI charts)
+- Semitone tuning on 2-3 oscillators: Korg Volca Bass, Monologue,
+  Minilogue/XD (VCO 2); Moog Grandmother, Matriarch, Subsequent 37, Sub
+  Phatty (some via NRPN/14-bit); Novation Bass Station II (osc 2
+  coarse); Sequential Pro 3; Arturia MatrixBrute, MiniBrute 2,
+  MicroFreak; Waldorf Pulse 2; several Behringer clones.
+- Fine detune only (not useful): Roland TB-03, SH-01A, Boutiques; Korg
+  NTS-1. Volca Keys is already polyphonic.
+- Per synth: semitone steps or continuous; range; exact semitone values;
+  NRPN/14-bit (would need CC pairs); response time before the attack.
 
 * Humanize v1 - NEXT IMPLEMENTATION TASK
 :PROPERTIES:
