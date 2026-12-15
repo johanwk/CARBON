@@ -3,7 +3,8 @@
 
 Priority: Humanize v1 is the NEXT IMPLEMENTATION TASK (see final section).
 Wheel, track magnetism, early notes (negative micro-timing), the remote
-editing / LLM / WoT idea and CC chord output remain DEFERRED.
+editing / LLM / WoT idea, CC chord output and rhythmic Magic remain
+DEFERRED.
 
 * Wheel mode - deferred design proposal
 :PROPERTIES:
@@ -371,6 +372,54 @@ Check range, tracking and drift.
   NTS-1. Volca Keys is already polyphonic.
 - Per synth: semitone steps or continuous; range; exact semitone values;
   NRPN/14-bit (would need CC pairs); response time before the attack.
+
+* Separate future idea: rhythmic Magic (DEFERRED)
+
+Status: DEFERRED (2026-12-08). Record only. Do not implement until the
+user explicitly resumes it.
+
+** Current Magic (seq_ctrl_make_magic)
+Per step of the selected tracks' region, with probability Chance: clear
+the step, write one note 60 +/- Range, velocity 96, half-step gate. No
+rests at Chance 100, no rhythm logic, no DRUM awareness (random pitch =
+random instrument). Uses rand(), not the conditional PRNG; one undo
+point.
+
+** Algorithms (simplest first)
+1. Euclidean with variation: k hits in n (from Chance and region
+   length), rotation, sometimes an extra off-beat. Reuse
+   conditional_euclidean() / lane Fill code.
+2. Weighted metric grid: weight per 16th (downbeat > beat > 8th >
+   16th); hit chance = Chance x weight; velocity follows the weight
+   (accents, ghosts).
+3. DRUM role templates: kick strong beats, snare 2/4 + ghosts, hats
+   8ths/16ths with accents, open hat off-beats; mutate a few percent.
+   GM pitches 36/38/42/46 (matches the CV ABCD drum map).
+4. Mutate existing pattern: move/add/remove a few hits, keep density.
+   Useful live; possibly Magic's behaviour at low Chance or when pressed
+   again on the same region.
+5. Timeline families: son/rumba clave, tresillo, bossa; rotated, with a
+   density. Small flash table.
+
+** Melody (VOICE)
+Rhythm first, then pitch: random walk in the track scale (mostly steps,
+leaps up to Range), chord tones on strong beats, root at phrase end, a
+few rests, sometimes longer gates.
+
+** Design points
+- Controls: keep Range/Chance (Chance = density or mutation amount); add
+  a Style (Random = old behaviour, Euclid, Groove, Clave, Mutate).
+  Random default keeps old behaviour. Session-only Style avoids a song
+  format change.
+- DRUM tracks: role templates; VOICE: rhythm + melody.
+- Optionally write Prb gates on ghost notes (loop variation; chord dial
+  shows them dim).
+- Deterministic seed hook for tests; one undo point as now.
+- Cost: Euclid/grid a few hundred bytes each; templates/clave < 1 KB.
+
+** Suggested first version
+Weighted grid + Euclid for VOICE, role templates for DRUM, Mutate on a
+repeated Magic press.
 
 * Humanize v1 - NEXT IMPLEMENTATION TASK
 :PROPERTIES:
