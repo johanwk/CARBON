@@ -122,6 +122,9 @@ void seq_engine_record_mode_changed(int oldval, int newval);
 // get the song mode state (for display)
 struct song_mode_state *seq_engine_get_song_mode_state(void);
 
+// True if there is no entry for Song Mode to start from.
+int seq_engine_song_list_empty(void);
+
 // reset the song mode to the beginning
 void seq_engine_song_mode_reset(void);
 

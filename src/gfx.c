@@ -109,9 +109,10 @@
 #define GFX_REMLCD_CMD_DRAW_STRING 0x62
 
 struct gfx_remote_lcd {
-    uint8_t cmd_buf[GFX_REMLCD_CMD_BUFLEN];
-    int inp;
-    int outp;
+    volatile uint8_t cmd_buf[GFX_REMLCD_CMD_BUFLEN];
+    int cursor;
+    volatile int inp;
+    volatile int outp;
 };
 struct gfx_remote_lcd gfx_remlcd;
 #endif
@@ -284,10 +285,11 @@ void gfx_draw_string(struct gfx_label *label) {
     gfx_remlcd_write_byte(bg_color & 0x7f);
     gfx_remlcd_write_byte(textlen & 0x7f);
     for(textpos = 0; textpos < textlen; textpos ++) {
-        gfx_remlcd_write_byte(label->text[textpos]);
+        unsigned char ch = label->text[textpos];
+        gfx_remlcd_write_byte(ch < 128 ? ch : ' ');
     }
     for(textpos = 0; textpos < textlen; textpos ++) {
-        gfx_remlcd_write_byte(label->highlight[textpos]);
+        gfx_remlcd_write_byte(label->highlight[textpos] == GFX_HIGHLIGHT_INVERT);
     }
     gfx_remlcd_write_byte(MIDI_SYSEX_END);
 #endif
@@ -366,8 +368,18 @@ uint32_t gfx_get_font_row(int font, char ch, int row) {
 #ifdef GFX_REMLCD_MODE
 // write a byte to the remote LCD command buffer
 void gfx_remlcd_write_byte(uint8_t byte) {
-    gfx_remlcd.cmd_buf[gfx_remlcd.inp] = byte;
-    gfx_remlcd.inp = (gfx_remlcd.inp + 1) & GFX_REMLCD_CMD_BUFMASK;
+    // Single GUI producer: publish only complete messages to the timer ISR.
+    // On overflow abandon this command, never overwrite queued bytes.
+    if(byte == MIDI_SYSEX_START) gfx_remlcd.cursor = gfx_remlcd.inp;
+    if(gfx_remlcd.cursor < 0) return;
+    int next = (gfx_remlcd.cursor + 1) & GFX_REMLCD_CMD_BUFMASK;
+    if(next == gfx_remlcd.outp) {
+        gfx_remlcd.cursor = -1;
+        return;
+    }
+    gfx_remlcd.cmd_buf[gfx_remlcd.cursor] = byte;
+    gfx_remlcd.cursor = next;
+    if(byte == MIDI_SYSEX_END) gfx_remlcd.inp = next;
 }
 #endif
 

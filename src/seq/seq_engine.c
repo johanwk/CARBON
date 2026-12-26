@@ -352,6 +352,8 @@ void seq_engine_timer_task(void) {
 #ifdef GFX_REMLCD_MODE
     // deliver bytes destined for the remote LCD port
     for(tx_count = 0; tx_count < GFX_REMLCD_BYTES_PER_MS; tx_count ++) {
+        // send_byte consumes parser state even when its output queue is full.
+        if(!midi_stream_free_slots(GFX_REMLCD_MIDI_PORT)) break;
         tx_byte = gfx_remlcd_get_byte();
         if(tx_byte == -1) {
             break;
@@ -1088,6 +1090,10 @@ void seq_engine_record_mode_changed(int oldval, int newval) {
 // get the song mode state (for display)
 struct song_mode_state *seq_engine_get_song_mode_state(void) {
     return &sestate.sngmode;
+}
+
+int seq_engine_song_list_empty(void) {
+    return seq_engine_song_mode_find_next_scene(-1) == -1;
 }
 
 // reset the song mode to the beginning

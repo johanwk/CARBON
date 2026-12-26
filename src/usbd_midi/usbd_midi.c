@@ -456,13 +456,12 @@ void usbd_midi_timer_task(void) {
     int cable, cin;
     // check all ports
     for(cable = 0; cable < USBD_MIDI_NUM_OUT_PORTS; cable ++) {
-        // make sure the EP buffer has room for new data
-        if(((usbd_midi_tx_q_inp - usbd_midi_tx_q_outp) & USBD_MIDI_TX_QUEUE_BUFMASK) >
-                (USBD_MIDI_TX_QUEUE_BUFSIZE - 4)) {
-            return;
-        }
-        // process each message for port
+        // Check each packet, not just the first one on this cable.
         while(midi_stream_data_available(cable + USBD_MIDI_PORT_OUT)) {
+            if(((usbd_midi_tx_q_inp - usbd_midi_tx_q_outp) & USBD_MIDI_TX_QUEUE_BUFMASK) >
+                    (USBD_MIDI_TX_QUEUE_BUFSIZE - 4)) {
+                return;
+            }
             midi_stream_receive_msg(cable + USBD_MIDI_PORT_OUT, &msg);                        
             if(msg.len < 1) {
                 continue;
@@ -529,7 +528,8 @@ void usbd_midi_timer_task(void) {
                                     cin = MIDI_CIN_SYSEX_ENDS_3;
                                 }
                                 else {
-                                    cin = MIDI_CIN_3_BYTE_MESSAGE;
+                                    // A data byte in the status slot continues SysEx.
+                                    cin = msg.status < 0x80 ? MIDI_CIN_SYSEX_CONTINUE : MIDI_CIN_3_BYTE_MESSAGE;
                                 }
                             }
                             // 1 byte message

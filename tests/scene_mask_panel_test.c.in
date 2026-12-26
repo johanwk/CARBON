@@ -66,6 +66,61 @@ static void test_help_input(void) {
 static int editing=1, recording;
 int step_edit_get_enable(void) {return editing;}
 int seq_ctrl_get_record_mode(void) {return recording;}
+static int song_editing, pattern_editing, arp_flips;
+void seq_ctrl_flip_arp_enable(void) {arp_flips++;}
+static void tap_track_arp(void) {
+    int val=1;
+    assert(panel_overview_button(PANEL_SW_ARP,&val));
+    val=0;
+    assert(!panel_overview_button(PANEL_SW_ARP,&val) && val==1);
+    assert(panel_handle_clock_help_input(PANEL_SW_ARP,val) && help_active);
+}
+int song_edit_get_enable(void) {return song_editing;}
+int pattern_edit_get_enable(void) {return pattern_editing;}
+static void test_performance_encoders(void) {
+    const int modes[]={GUI_OVERVIEW_TRACKER,GUI_OVERVIEW_LANES,GUI_OVERVIEW_TRACK,
+        GUI_OVERVIEW_CHORD,GUI_OVERVIEW_SCENE,GUI_OVERVIEW_SONG};
+    memset(&pstate,0,sizeof(pstate));
+    menu=PANEL_MENU_NONE; editing=0; help_active=1;
+    for(int m=0;m<6;m++) {
+        help_mode=modes[m];
+        int pages=help_pages;
+        for(int enc=PANEL_ENC_SPEED;enc<=PANEL_ENC_TRANSPOSE;enc++) {
+            // A zero return passes the event to the standard encoder handler.
+            assert(panel_handle_clock_help_input(enc,1)==(m>=4 || enc==PANEL_ENC_MOTION_START));
+            assert(help_active && help_mode==modes[m]);
+        }
+        assert(help_pages==pages+1);
+        if(m>=4) continue;
+        assert(!panel_handle_clock_help_input(PANEL_SW_SHIFT,1) && help_active);
+        pstate.shift_state=1;
+        for(int enc=PANEL_ENC_SPEED;enc<=PANEL_ENC_TRANSPOSE;enc++)
+            assert(!panel_handle_clock_help_input(enc,1) && help_active);
+        assert(help_pages==pages+1);
+        assert(!panel_handle_clock_help_input(PANEL_SW_SHIFT,0) && help_active);
+        pstate.shift_state=0;
+        tap_track_arp(); tap_track_arp();
+        assert(arp_flips==2*(m+1) && help_mode==modes[m]);
+    }
+    help_mode=GUI_OVERVIEW_LANES;
+    for(recording=SEQ_CTRL_RECORD_ARM;recording<=SEQ_CTRL_RECORD_RT_RECYCLE;recording++) {
+        assert(panel_handle_clock_help_input(PANEL_ENC_MOTION_LENGTH,1));
+        assert(!panel_handle_clock_help_input(PANEL_ENC_GATE_TIME,1));
+        tap_track_arp(); assert(arp_flips==8);
+        pstate.shift_state=1;
+        assert(panel_handle_clock_help_input(PANEL_ENC_MOTION_START,1));
+        assert(!panel_handle_clock_help_input(PANEL_ENC_MOTION_LENGTH,1));
+        pstate.shift_state=0;
+    }
+    recording=SEQ_CTRL_RECORD_IDLE;
+    menu=PANEL_MENU_CLOCK;
+    assert(panel_handle_clock_help_input(PANEL_ENC_MOTION_LENGTH,1));
+    menu=PANEL_MENU_NONE;
+    song_editing=1; assert(panel_handle_clock_help_input(PANEL_ENC_TRANSPOSE,1)); song_editing=0;
+    pattern_editing=1; assert(panel_handle_clock_help_input(PANEL_ENC_PATTERN_TYPE,1)); pattern_editing=0;
+    editing=1; assert(panel_handle_clock_help_input(PANEL_ENC_SPEED,1));
+    help_active=0; help_mode=PANEL_MENU_CLOCK;
+}
 static void test_edit_hold(void) {
     memset(&pstate,0,sizeof(pstate));int val=1;
     assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
@@ -199,8 +254,7 @@ static void test_scene_holds(void) {
         assert(panel_handle_clock_help_input(enc,1));
     assert(edits==help_edits && scroll==help_scroll);
     assert(help_pages==pages+1);            /* Motion Start pages song tracker/settings */
-    /* Track buttons keep track/song views open (also Shift = mute); not the
-       scene Settings page, and not Scene+number. */
+    /* Track views follow scene changes; pinned scene views still close. */
     for(int m=0;m<6;m++) {
         static const int modes[6]={GUI_OVERVIEW_TRACK,GUI_OVERVIEW_LANES,GUI_OVERVIEW_TRACKER,
             GUI_OVERVIEW_SONG,GUI_OVERVIEW_SCENE,GUI_OVERVIEW_CHORD};
@@ -210,8 +264,28 @@ static void test_scene_holds(void) {
             assert(!panel_handle_clock_help_input(PANEL_SW_3,1));
             assert(help_active==(modes[m]!=GUI_OVERVIEW_SCENE));
         }
-        memset(&pstate,0,sizeof(pstate));pstate.scene_state=1;help_active=1;help_mode=modes[m];
-        assert(!panel_handle_clock_help_input(PANEL_SW_3,1) && !help_active);
+        memset(&pstate,0,sizeof(pstate));help_active=1;help_mode=modes[m];
+        assert(!panel_handle_clock_help_input(PANEL_SW_SCENE,1));
+        if(modes[m]==GUI_OVERVIEW_SCENE || modes[m]==GUI_OVERVIEW_SONG) {
+            assert(!help_active);
+            continue;
+        }
+        assert(help_active);
+        pstate.scene_state=1;
+        assert(!panel_handle_clock_help_input(PANEL_SW_3,1) && help_active);
+        assert(!panel_handle_clock_help_input(PANEL_SW_3,0) && help_active);
+        assert(!panel_handle_clock_help_input(PANEL_SW_SCENE,0) && help_active);
+        pstate.scene_state=0;
+        pstate.shift_tap_timeout=PANEL_SHIFT_TAP_TIMEOUT;
+        pstate.shift_state=1;
+        panel_handle_clock_help_input(PANEL_ENC_SPEED,1); // underlying editor may consume it
+        assert(!pstate.shift_tap_timeout && help_active);
+        pstate.shift_state=0;
+        assert(!panel_handle_clock_help_input(PANEL_SW_SHIFT,1) && help_active);
+        pstate.shift_tap_timeout=PANEL_SHIFT_TAP_TIMEOUT;
+        assert(!panel_handle_clock_help_input(PANEL_SW_SHIFT,0) && help_active);
+        assert(panel_handle_clock_help_input(PANEL_SW_SHIFT,1) && !help_active);
+        assert(!pstate.shift_tap_timeout);
     }
     memset(&pstate,0,sizeof(pstate));help_active=1;help_mode=GUI_OVERVIEW_SCENE;
     assert(!panel_handle_clock_help_input(PANEL_SW_SCENE,0) && help_active);
@@ -274,6 +348,7 @@ int main(void) {
  test_sys_hold();
  test_scene_holds();
  test_track_holds();
+ test_performance_encoders();
  test_edit_hold();
  test_help_input();
  memset(&pstate,0,sizeof(pstate)); memset(pstate.led_physical,255,sizeof(pstate.led_physical));

@@ -472,26 +472,51 @@ static int panel_handle_clock_help_input(int ctrl, int val) {
         if(action == SNAP_MENU) gui_clock_help_set(0);
         return 1;
     }
+    int mode = gui_overview_mode();
+    int track_view = mode == GUI_OVERVIEW_TRACK || mode == GUI_OVERVIEW_LANES ||
+        mode == GUI_OVERVIEW_TRACKER || mode == GUI_OVERVIEW_CHORD;
+    if(track_view) {
+        if(ctrl == PANEL_SW_SHIFT) {
+            if(val && pstate.shift_tap_timeout) {
+                gui_clock_help_set(0);
+                pstate.shift_tap_timeout = 0;
+                return 1; // consume the exit tap, not a second menu/editor action
+            }
+            return 0;
+        }
+        // A performance gesture is not the first tap of a double Shift.
+        if(val) pstate.shift_tap_timeout = 0;
+        if(ctrl == PANEL_SW_SCENE && !pstate.shift_state) return 0;
+    }
+    if(track_view && ctrl == PANEL_SW_ARP && !pstate.shift_state) {
+        // The hold recognizer delivers a short tap on release. Skip the automatic
+        // ARP menu and protect armed/active takes: flipping ARP stops recording.
+        if(val && seq_ctrl_get_record_mode() == SEQ_CTRL_RECORD_IDLE)
+            seq_ctrl_flip_arp_enable();
+        return 1;
+    }
     if(ctrl >= PANEL_ENC_SPEED) {
-        if(gui_overview_mode()==GUI_OVERVIEW_TRACK ||
-                gui_overview_mode()==GUI_OVERVIEW_SCENE ||
-                gui_overview_mode()==GUI_OVERVIEW_LANES ||
-                gui_overview_mode()==GUI_OVERVIEW_TRACKER ||
-                gui_overview_mode()==GUI_OVERVIEW_SONG ||
-                gui_overview_mode()==GUI_OVERVIEW_CHORD) {
-            // read-only; Motion Start pages lanes/tracker, then Settings
-            if(ctrl == PANEL_ENC_MOTION_START && val)
-                gui_overview_page(seq_utils_enc_val_to_change(val));
-            return 1;
+        if(track_view || mode == GUI_OVERVIEW_SCENE || mode == GUI_OVERVIEW_SONG) {
+            if(ctrl == PANEL_ENC_MOTION_START && !(track_view && pstate.shift_state)) {
+                if(val) gui_overview_page(seq_utils_enc_val_to_change(val));
+                return 1;
+            }
+            // Only track views follow the live selection. Never edit a hidden menu/editor.
+            if(!track_view || panel_menu_get_mode() != PANEL_MENU_NONE ||
+                    panel_get_edit_mode() != PANEL_EDIT_MODE_NONE) return 1;
+            // Shift+Start and bare Length change motion bounds and stop recording.
+            if((ctrl == PANEL_ENC_MOTION_START ||
+                    (ctrl == PANEL_ENC_MOTION_LENGTH && !pstate.shift_state)) &&
+                    seq_ctrl_get_record_mode() != SEQ_CTRL_RECORD_IDLE) return 1;
+            return 0; // use the normal performance encoder handlers without closing the view
         }
         if(ctrl == PANEL_ENC_MOTION_START && val) gui_clock_help_scroll(seq_utils_enc_val_to_change(val));
         if(ctrl == PANEL_ENC_MOTION_LENGTH && val) gui_overview_edit(seq_utils_enc_val_to_change(val));
         return 1; // only selection and Value edit are active
     }
-    // Track and song views stay open for track select and Shift+track mute
-    // (track views follow the selected track); Scene+number still closes.
-    if(ctrl>=PANEL_SW_1 && ctrl<=PANEL_SW_6 && !pstate.scene_state &&
-            gui_overview_mode()>=GUI_OVERVIEW_CHORD && gui_overview_mode()!=GUI_OVERVIEW_SCENE)
+    // Track views follow live scene changes; the song tracker is pinned to a scene.
+    if(ctrl>=PANEL_SW_1 && ctrl<=PANEL_SW_6 &&
+            (track_view || (mode == GUI_OVERVIEW_SONG && !pstate.scene_state)))
         return 0;
     // DRUM lanes stay open for Record and Run/Stop: watch a take land.
     if((gui_overview_mode()==GUI_OVERVIEW_LANES || gui_overview_mode()==GUI_OVERVIEW_TRACKER ||
@@ -559,6 +584,16 @@ static void panel_sys_overview_input(int ctrl,int val) {
     overview_keys_event(&pstate.sys_keys,ctrl==PANEL_SW_MIDI?0:-1,!!val,blocked);
 }
 
+static void panel_toggle_song_edit(void) {
+    if(panel_get_edit_mode() == PANEL_EDIT_MODE_SONG) {
+        song_edit_set_enable(0);
+    }
+    else if(seq_ctrl_get_record_mode() == SEQ_CTRL_RECORD_IDLE) {
+        panel_cancel_edit_mode();
+        song_edit_set_enable(1);
+    }
+}
+
 void panel_handle_seq_input(int ctrl, int val) {
     panel_sys_overview_input(ctrl,val);
     // Observe physical input before any owner consumes it; normal dispatch stays immediate.
@@ -600,15 +635,7 @@ void panel_handle_seq_input(int ctrl, int val) {
             case PANEL_SW_SCENE:
                 // song menu
                 if(pstate.shift_state) {
-                    // turn off song edit mode if we are on
-                    if(panel_get_edit_mode() == PANEL_EDIT_MODE_SONG) {
-                        song_edit_set_enable(0);
-                    }
-                    // record is not active so we can start song edit
-                    else if(seq_ctrl_get_record_mode() == SEQ_CTRL_RECORD_IDLE) {
-                        panel_cancel_edit_mode();
-                        song_edit_set_enable(1);
-                    }
+                    panel_toggle_song_edit();
                 }
                 // scene
                 else {
@@ -905,11 +932,17 @@ void panel_handle_seq_input(int ctrl, int val) {
                 panel_handle_shift_double_tap();  // handle canceling of modes
                 break;
             case PANEL_SW_SONG_MODE:
-                seq_ctrl_toggle_song_mode();
 #ifdef GFX_REMLCD_MODE
-                // allow screen to be redrawn for client
+                // Shift + Song Mode refreshes without changing playback mode.
                 gui_force_refresh();
+                if(pstate.shift_state) break;
 #endif
+                if(!seq_ctrl_get_song_mode() && seq_engine_song_list_empty()) {
+                    panel_toggle_song_edit();
+                }
+                else {
+                    seq_ctrl_toggle_song_mode();
+                }
                 break;
             case PANEL_ENC_SPEED:
                 switch(panel_get_edit_mode()) {
