@@ -28,7 +28,13 @@ static void fixture(const char *name, const void *data) {
     static uint8_t buf[sizeof(song)];
     FILE *f = fopen(path, "rb"); assert(f && "missing fixture");
     assert(fread(buf, 1, sizeof(buf), f) == sizeof(buf)); fclose(f);
-    if(memcmp(buf, data, sizeof(buf))) { fprintf(stderr, "fixture differs: %s\n", name); assert(0); }
+    const unsigned char *actual = data;
+    for(size_t i = 0; i < sizeof(buf); ++i) {
+        if(buf[i] == actual[i]) continue;
+        fprintf(stderr, "fixture differs: %s at offset %zu: expected 0x%02X, got 0x%02X\n",
+                name, i, (unsigned)buf[i], (unsigned)actual[i]);
+        assert(0);
+    }
 }
 static void make_invalid(void) {
     song.trkevents[0][4][0] = (struct track_event){SONG_EVENT_NOTE, 230, 100, 255, 24}; // "D18"
@@ -37,7 +43,10 @@ static void make_invalid(void) {
     song.scene_sync = 255;
     song.magic_chance = 0;
     song.magic_range = 200;
-    song.snglist[0] = (struct song_list_entry){3, 0, 0};                               // 0 beats
+    // Keep the cleared padding bytes: whole-struct assignment may copy unspecified padding.
+    song.snglist[0].scene = 3;
+    song.snglist[0].length_beats = 0; // invalid duration
+    song.snglist[0].kbtrans = 0;
     song.trkscene[2][1].motion_len = 0;
     song.trkparam[4].track_type = 7;
 }

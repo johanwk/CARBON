@@ -165,5 +165,11 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 # Screenshot renderer smoke test: production gfx/GUI into host framebuffer.
 sh tools/screenshots/render.sh "$TMP/screens" both >/dev/null
-test "$(ls "$TMP/screens" | wc -l)" -eq 68
+for lcd in lcda lcdb; do
+    set -- "$TMP/screens/"*"-$lcd.png"
+    if [ "$#" -ne 36 ]; then
+        echo "Expected 36 screenshots for $lcd, got $#" >&2
+        exit 1
+    fi
+done
 echo "screenshot renderer passed"
