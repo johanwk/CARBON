@@ -133,6 +133,14 @@ void analog_out_timer_task(void) {
     }
 }
 
+// Read only from the foreground. A timer update during the copy is harmless
+// for the display; never block the output ISR for a scope sample.
+unsigned analog_out_snapshot(int cv[4]) {
+    const volatile struct analog_out_state *s = &aouts;
+    for(int i=0; i<4; i++) cv[i] = s->cv_desired[i];
+    unsigned gates = s->gate_desired;
+    return ((gates >> 1) & 1) | ((gates >> 2) & 14);
+}
 // set CV output value - chan: 0-3 = CV 1-4, val: 12 bit
 void analog_out_set_cv(int chan, int val) {
     if(chan < 0 || chan >= AOUT_CVGATE_NUM_CHANS) {

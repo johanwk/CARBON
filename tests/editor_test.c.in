@@ -274,6 +274,7 @@ static void test_region_to_third_view(void) {
                 {.type=SONG_EVENT_PROBABILITY,.data0=40},{.type=SONG_EVENT_NOTE}};
             assert(conditional_display_notes(ev,SEQ_TRACK_POLY,sedits.scene)==(0x05u|0x10u<<8));
             assert(conditional_display_notes(ev,SEQ_TRACK_POLY,(sedits.scene+1)%6)==0x01u);
+            step_edit_toggle_details();assert(slanes.on==3 && trk_gui_on==3);
         }
         step_edit_toggle_details();assert(!slanes.on && !step_details_preference && !trk_gui_on);
     }
@@ -546,6 +547,9 @@ static void test_lane_edit(void) {
     assert(lane_gui_on && !trk_gui_on);
     test_track_type=SONG_TRACK_TYPE_VOICE;step_edit_update_display();
     assert(trk_gui_on==2);
+    step_edit_toggle_details(); assert(slanes.on==3 && trk_gui_on==3);
+    step_edit_adjust_cursor(1,0);assert(trk_gui_on==3 && trk_gui_step==5);
+    step_edit_adjust_cursor(1,1);assert(trk_gui_on==3);
     step_edit_toggle_details(); assert(!slanes.on && !trk_gui_on);
     step_details_preference=0;
 }

@@ -144,6 +144,7 @@ void gfx_fill_rect(int x,int y,int w,int h,uint32_t color) {
     assert(x>=0 && y>=0 && w>0 && h>0);
     if(gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
             gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD ||
+            gstate.clock_help==GUI_OVERVIEW_SCOPE ||
             (gstate.lane_edit && !gstate.clock_help)) {
         assert(x>=gstate.GUI_GRID_X && x+w<=gstate.GUI_GRID_X+gstate.GUI_GRID_W);
         assert(y>=gstate.GUI_GRID_Y && y+h<=gstate.GUI_GRID_Y+gstate.GUI_GRID_H);
@@ -159,6 +160,7 @@ void gfx_draw_string(struct gfx_label *label) {
     assert(!strstr(label->text,"Start:row Length:value"));
     if(gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
             gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD ||
+            gstate.clock_help==GUI_OVERVIEW_SCOPE ||
             (gstate.lane_edit && !gstate.clock_help)) {help_draws++;return;}
     assert(label->fg_color==(gui_overview_read_only()?GUI_FONT_COLOR_GREY:GUI_FONT_COLOR_NORMAL));
     if(!gui_overview_read_only()) {
@@ -280,7 +282,7 @@ static void test_track_overview(void) {
             /* DRUM opens on lanes, VOICE on the tracker; past page 4 is Settings,
                then (VOICE only) the chord dial. */
             assert(gui_overview_mode()==(track&1?GUI_OVERVIEW_LANES:GUI_OVERVIEW_TRACKER));
-            gui_overview_page(9);
+            gui_overview_page(9);gui_overview_page(-1);
             assert(gui_overview_mode()==(track&1?GUI_OVERVIEW_TRACK:GUI_OVERVIEW_CHORD));
             if(!(track&1)) gui_overview_page(-1);
             assert(gui_clock_help_active() && gui_overview_mode()==GUI_OVERVIEW_TRACK);
@@ -544,7 +546,8 @@ static void test_drum_lanes(void) {
         gui_overview_page(3);assert(gstate.lane_page==3 && gui_overview_mode()==GUI_OVERVIEW_LANES);
         gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
         assert(gui_draw_clock_help());
-        gui_overview_page(5);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+        gui_overview_page(5);assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
+        gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
         gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_LANES && gstate.lane_page==3);
         assert(gui_draw_clock_help());
         /* follow: running opens on playhead page and follows */
@@ -592,13 +595,14 @@ static void test_drum_lanes(void) {
         gui_overview_page(1);ui_mask_step=16;assert(gui_draw_clock_help());
         assert(!(gstate.trk_attr[2][0]&0x80) && (gstate.trk_attr[3][0]&0x80));
         ui_mask_step=-1;gui_overview_page(-1);gui_draw_clock_help();
-        gui_overview_page(9);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);  /* VOICE: dial last */
+        gui_overview_page(9);assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
+        gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
         gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
         gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACKER && gstate.lane_page==3);
         /* track select follows: page/follow kept; Settings stays Settings */
         gui_overview_follow_track(2);
         assert(gstate.overview_track==2 && gui_overview_mode()==GUI_OVERVIEW_TRACKER && gstate.lane_page==3);
-        gui_overview_page(9);gui_overview_page(-1);gui_overview_follow_track(0);
+        gui_overview_page(9);gui_overview_page(-2);gui_overview_follow_track(0);
         assert(gstate.overview_track==0 && gui_overview_mode()==GUI_OVERVIEW_TRACK);
         gui_overview_page(1);gui_overview_follow_track(2);                 /* dial follows */
         assert(gstate.overview_track==2 && gui_overview_mode()==GUI_OVERVIEW_CHORD);
@@ -635,7 +639,7 @@ static void test_chord_dial(void) {
     gstate.GUI_GRID_W=240;gstate.GUI_GRID_H=238;
     track_type_ui=SONG_TRACK_TYPE_VOICE;motion_start_ui=0;motion_length_ui=16;ui_running=0;
     /* VOICE track: tracker 1-4, Settings, then the dial */
-    gui_track_overview_open(0);gui_overview_page(9);
+    gui_track_overview_open(0);gui_overview_page(9);gui_overview_page(-1);
     assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
     gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
     gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_CHORD);
@@ -736,7 +740,8 @@ static void test_chord_dial(void) {
     /* DRUM track: no dial page; following a DRUM track leaves the dial */
     track_type_ui=SONG_TRACK_TYPE_DRUM;gui_overview_page(-1);
     assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
-    gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
+    gui_overview_page(1);assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
+    gui_overview_page(-1);assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
     track_type_ui=SONG_TRACK_TYPE_VOICE;gui_overview_page(1);
     track_type_ui=SONG_TRACK_TYPE_DRUM;gui_overview_follow_track(1);
     assert(gui_overview_mode()==GUI_OVERVIEW_TRACK);
@@ -769,6 +774,49 @@ static void test_drum_map_menu(void) {
     assert(!strcmp(row.value,"CV B") && !strstr(row.subtitle,"drum"));
     menu_port_ui=0;
 }
+static uint32_t scope_ticks, scope_us;
+static int scope_cv[4];
+btime time_utils_get_btime(void) {return scope_us;}
+uint32_t midi_clock_get_tick_pos(void) {return scope_ticks;}
+unsigned analog_out_snapshot(int cv[4]) {memcpy(cv,scope_cv,sizeof(scope_cv));return 5;}
+static int scope_long=16, scope_short=8;
+int seq_engine_get_effective_motion_length(int track) {return track==3 ? scope_long : scope_short;}
+static void test_scope(void) {
+    menu_port_ui=MIDI_PORT_CV_OUT; rate_ui=SEQ_UTILS_STEP_16TH; clock_override=-1;
+    ui_running=1; gstate.GUI_GRID_W=gstate.GUI_GRID_H=238;
+    gui_track_overview_open(0);gui_overview_page(9);
+    assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
+    assert(gui_draw_clock_help() && scope.period==384 && !scope.cursor);
+    assert(scope.history[0].out[0]==(SCOPE_GATE|(SCOPE_H-1)) && scope.history[0].out[1]==SCOPE_H-1);
+    assert(scope.history[1].out[0]==SCOPE_EMPTY);
+    assert(scope_color(17)==gui_chord_out_color[0]);
+    assert(scope_color(1)!=scope_color(17) && scope_color(51)!=scope_color(17));
+    for(int i=1;i<=96;i++) {
+        scope_cv[0]=i*40; scope_ticks=i*4; scope_us+=20000;
+        assert(gui_draw_clock_help());
+    }
+    assert(scope.cursor==0 && scope.history[1].out[0]==(SCOPE_GATE|(SCOPE_H-1)));
+    assert(scope.history[200].out[0]<scope.history[100].out[0]);
+    gui_overview_follow_track(1);assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
+    gstate.active_step[1]=10; scope_us+=20000; assert(gui_draw_clock_help());
+    assert(!strncmp(gstate.clock_help_rows[1],"09",2));
+    assert((gstate.chord_strip[2]&3)==3);
+    ui_running=0; scope_us+=20000; gui_draw_clock_help();
+    scope_us+=20000; assert(!gui_draw_clock_help());
+    scope.repaint=SCOPE_W;gstate.clock_help_drawn=0;
+    for(int i=0;i<SCOPE_W && scope.repaint;i++) {scope_us+=20000;assert(gui_draw_clock_help());}
+    assert(!scope.repaint && scope.history[200].out[0]!=SCOPE_EMPTY);
+    ui_running=1; scope_short=4; scope_ticks=760; scope_us+=20000; gui_draw_clock_help();
+    assert(scope.history[200].out[0]!=SCOPE_EMPTY);
+    scope_ticks=768; scope_us+=20000; gui_draw_clock_help();
+    assert(scope.period==384 && scope.cursor==0 && scope.history[200].out[0]==SCOPE_EMPTY);
+    scope_long=10; scope_ticks=1000; scope_us+=20000; gui_draw_clock_help();
+    assert(scope.period==384);
+    scope_ticks=1152; scope_us+=20000; gui_draw_clock_help();
+    assert(scope.period==240 && scope.cursor==0 && scope.history[100].out[0]==SCOPE_EMPTY);
+    ui_running=0;
+    menu_port_ui=0; gui_clock_help_set(0);
+}
 int main(void) {
     test_output_str();
     test_drum_map_menu();
@@ -781,6 +829,7 @@ int main(void) {
     test_clock_help();
     test_overview_editors();
     test_chord_dial();
+    test_scope();
     char expected[64];
     memset(gstate.status_lines, ' ', sizeof(gstate.status_lines));
     timing_wait=1; panel_menu_display_timing_value(0);

@@ -349,6 +349,17 @@ static void boot(int screen) {
     }
     gui_update_first_track(0);
 }
+static uint32_t scope_time, scope_pos;
+btime time_utils_get_btime(void) {return scope_time;}
+uint32_t midi_clock_get_tick_pos(void) {return scope_pos;}
+unsigned analog_out_snapshot(int cv[4]) {
+    int phase=scope_pos%96;
+    cv[0]=1000+36*(phase<48?phase:96-phase);
+    cv[1]=3000-120*(scope_pos/24%8);
+    cv[2]=800+300*(scope_pos/48%4);
+    cv[3]=phase<48 ? cv[2] : 2048;
+    return phase%24<16 ? 15 : 9;
+}
 static void settle(void) { for(int i=0;i<4;i++) gui_refresh_task(); }
 static int shot(const char *dir,const char *name,int screen) {
     char path[512]; snprintf(path,sizeof(path),"%s/%s-lcd%c.png",dir,name,'a'+screen);
@@ -482,7 +493,7 @@ int main(int argc,char **argv) {
             fx_events[12][0].delay=20;
             fx_start[0][0]=0; fx_len[0][0]=12;
             boot(screen); gui_track_overview_open(0); bad|=shot(argv[1],"20-drum-lanes-p1",screen);
-            gui_overview_page(9); bad|=shot(argv[1],"21-drum-lanes-settings",screen);
+            gui_overview_page(9); gui_overview_page(-1); bad|=shot(argv[1],"21-drum-lanes-settings",screen);
             gui_clock_help_set(0);
             fx_recording=1; boot(screen); gui_track_overview_open(0);
             bad|=shot(argv[1],"22-drum-lanes-recording",screen);
@@ -512,7 +523,7 @@ int main(int argc,char **argv) {
             fx_type[0]=t0; fx_start[0][0]=s0; fx_len[0][0]=l0;
         }
         boot(screen); gui_overview_open(PANEL_MENU_CLOCK); bad|=shot(argv[1],"04-clock-overview",screen);
-        boot(screen); gui_track_overview_open(5); gui_overview_page(9); /* DRUM: Settings page */
+        boot(screen); gui_track_overview_open(5); gui_overview_page(9); gui_overview_page(-1); /* DRUM: Settings page */
         bad|=shot(argv[1],"05-track-overview",screen);
         boot(screen); gui_scene_overview_open(1); gui_overview_page(9); /* Settings page */
         bad|=shot(argv[1],"06-scene-overview",screen);
@@ -533,11 +544,17 @@ int main(int argc,char **argv) {
         bad|=shot(argv[1],"27-track-tracker",screen);
         boot(screen); gui_overview_open(PANEL_MENU_SYS); bad|=shot(argv[1],"07-sys-overview",screen);
         boot(screen); gui_track_overview_open(0); gui_overview_page(9);
+        fx_running=1; scope_pos=0; settle();
+        for(int i=1;i<=336;i++) {
+            scope_time+=20000; scope_pos=i*scope.period/SCOPE_W; gui_refresh_task();
+        }
+        bad|=shot(argv[1],"35-cv-scope",screen);
+        fx_running=0; gui_overview_page(-1);
         bad|=shot(argv[1],"29-chord-dial-cv",screen);
-        boot(screen); gui_track_overview_open(1); gui_overview_page(9);
+        boot(screen); gui_track_overview_open(1); gui_overview_page(9); gui_overview_page(-1);
         bad|=shot(argv[1],"30-chord-dial-midi",screen);
         boot(screen); step_edit_set_enable(1); step_edit_adjust_cursor(4,0); /* step 5: C E G */
-        gui_track_overview_open(0); gui_overview_page(9);
+        gui_track_overview_open(0); gui_overview_page(9); gui_overview_page(-1);
         bad|=shot(argv[1],"31-chord-dial-edit",screen);
         gui_clock_help_set(0);
         /* Step Edit fourth view: long-press Edit x3 (expanded, tracker, dial) */
@@ -574,8 +591,18 @@ int main(int argc,char **argv) {
             bad|=shot(argv[1],"34-chord-dial-scn",screen);
             memcpy(fx_events[13],keep[0],sizeof(keep[0]));memcpy(fx_events[14],keep[1],sizeof(keep[1]));
         }
+        step_edit_toggle_details();                      /* CV scope */
+        fx_running=1; scope_pos=0; settle();
+        for(int i=1;i<=336;i++) {
+            scope_time+=20000; scope_pos=i*scope.period/SCOPE_W; gui_refresh_task();
+        }
+        step_edit_adjust_cursor(2,0); scope_time+=20000; settle();
+        if(gstate.trk_edit_drawn!=3 || gstate.trk_edit_step!=16 || (gstate.chord_strip[0]&3)!=3 ||
+                scope.history[200].out[0]==SCOPE_EMPTY) {fprintf(stderr,"scope edit failed\n");bad=1;}
+        bad|=shot(argv[1],"36-step-edit-cv-scope",screen);
+        fx_running=0;
         step_edit_toggle_details();                      /* back to compact */
-        settle(); if(gstate.trk_edit) {fprintf(stderr,"dial did not close\n");bad=1;}
+        settle(); if(gstate.trk_edit) {fprintf(stderr,"scope did not close\n");bad=1;}
         step_edit_set_enable(0);
         gui_clock_help_set(0);
     }

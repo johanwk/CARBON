@@ -38,6 +38,9 @@
 #include "../seq/chord_name.h"
 #include "../seq/conditional.h"
 #include "../cvproc.h"
+#include "../analog_out.h"
+#include "../util/time_utils.h"
+#include "../seq/midi_ctrl.h"
 #include "../util/log.h"
 #include "../util/panel_utils.h"
 #include "../util/seq_utils.h"
@@ -697,6 +700,10 @@ void gui_track_overview_open(int track) {
 static void gui_overview_follow_track(int track) {
     int mode=gstate.clock_help;
     if(track<0 || track>=SEQ_NUM_TRACKS || track==gstate.overview_track) return;
+    if(mode==GUI_OVERVIEW_SCOPE) {
+        gstate.overview_track=track; // keep history; only the preceding page may change
+        return;
+    }
     if(mode!=GUI_OVERVIEW_TRACK && mode!=GUI_OVERVIEW_LANES && mode!=GUI_OVERVIEW_TRACKER &&
         mode!=GUI_OVERVIEW_CHORD) return;
     gstate.overview_track=track;
@@ -714,17 +721,19 @@ void gui_overview_page(int change) {
     if(mode==GUI_OVERVIEW_SCENE || mode==GUI_OVERVIEW_SONG) {
         grid=GUI_OVERVIEW_SONG;last=GUI_OVERVIEW_SCENE;
     } else if(mode==GUI_OVERVIEW_TRACK || mode==GUI_OVERVIEW_LANES ||
-            mode==GUI_OVERVIEW_TRACKER || mode==GUI_OVERVIEW_CHORD) {
+            mode==GUI_OVERVIEW_TRACKER || mode==GUI_OVERVIEW_CHORD || mode==GUI_OVERVIEW_SCOPE) {
         grid=song_get_track_type(index)==SONG_TRACK_TYPE_DRUM ?
             GUI_OVERVIEW_LANES : GUI_OVERVIEW_TRACKER;
         last=GUI_OVERVIEW_TRACK;
     } else return;
-    // VOICE tracks: page 5 = chord dial, after Settings
-    int max=mode!=GUI_OVERVIEW_SCENE && mode!=GUI_OVERVIEW_SONG && grid==GUI_OVERVIEW_TRACKER ? 5 : 4;
-    int page=mode==GUI_OVERVIEW_CHORD ? 5 : mode==last ? 4 : gstate.lane_page;
+    // Scope follows the VOICE dial or DRUM Settings. Scene pages stay unchanged.
+    int max=grid==GUI_OVERVIEW_SONG ? 4 : grid==GUI_OVERVIEW_TRACKER ? 6 : 5;
+    int page=mode==GUI_OVERVIEW_SCOPE ? max : mode==GUI_OVERVIEW_CHORD ? 5 :
+        mode==last ? 4 : gstate.lane_page;
     page=seq_utils_clamp(page+change,0,max);
     gstate.lane_follow=0;
-    if(page==5) gstate.clock_help=GUI_OVERVIEW_CHORD;
+    if(page==max && max>4) gstate.clock_help=GUI_OVERVIEW_SCOPE;
+    else if(page==5) gstate.clock_help=GUI_OVERVIEW_CHORD;
     else if(page==4) gstate.clock_help=last;
     else {gstate.lane_page=page;gstate.clock_help=grid;}
 }
@@ -736,7 +745,8 @@ void gui_scene_overview_open(int scene) {
 static int gui_overview_read_only(void) {
     return gstate.clock_help==GUI_OVERVIEW_TRACK || gstate.clock_help==GUI_OVERVIEW_SCENE ||
         gstate.clock_help==GUI_OVERVIEW_LANES || gstate.clock_help==GUI_OVERVIEW_TRACKER ||
-        gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD;
+        gstate.clock_help==GUI_OVERVIEW_SONG || gstate.clock_help==GUI_OVERVIEW_CHORD ||
+        gstate.clock_help==GUI_OVERVIEW_SCOPE;
 }
 void gui_overview_open(int mode) {
     if(!panel_menu_overview_count(mode)) return;
@@ -1200,7 +1210,7 @@ void gui_trk_edit_set(int on,int track,int step,int slot) {
     gstate.trk_edit_track=seq_utils_clamp(track,0,SEQ_NUM_TRACKS-1);
     gstate.trk_edit_step=step&(SEQ_NUM_STEPS-1);
     gstate.trk_edit_slot=seq_utils_clamp(slot,-1,SEQ_TRACK_POLY-1);
-    gstate.trk_edit=on==2 ? 2 : 1;  // 1 tracker, 2 chord dial
+    gstate.trk_edit=seq_utils_clamp(on,1,3);  // tracker, chord dial, CV scope
 }
 static int gui_draw_tracker(int full) {
     int edit=gstate.trk_edit && !gstate.clock_help;
@@ -1423,6 +1433,27 @@ static int gui_chord_text(int r,int x,int y,int w,const char *text,uint32_t fg) 
     gui_trk_label(x,y,w,text,fg,GUI_TEXT_BG_COLOR);
     return 1;
 }
+// Shared by the chord dial and scope: eight steps around the selected track's playhead.
+static int gui_draw_step_strip(int scene,int track,int live,int edit_step) {
+    int x0=gstate.GUI_GRID_X+2,y0=gstate.GUI_GRID_Y+2;
+    int step=edit_step>=0 ? edit_step : live ? gstate.active_step[track]&63 :
+        seq_utils_clamp(song_get_motion_start(scene,track),0,63);
+    int first=step&~7;
+    char text[4];
+    snprintf(text,sizeof(text),"%02d",first+1);
+    int dirty=gui_chord_text(1,x0,y0+14,16,text,GUI_FONT_COLOR_GREY);
+    for(int i=0;i<8;i++) {
+        uint8_t st=first+i==edit_step ? 3 :
+            gui_chord_strip_state(scene,track,first+i,live && edit_step<0);
+        st|=(first/8)<<2;
+        if(st==gstate.chord_strip[i]) continue;
+        gstate.chord_strip[i]=st;
+        static const uint32_t col[4]={0xff141414,0xff303030,0xff707070,GUI_OVERLAY_COLOR_HIGH};
+        gfx_fill_rect(x0+20+i*27,y0+13,24,12,col[st&3]);
+        dirty=1;
+    }
+    return dirty;
+}
 static int gui_draw_chord(int track,int full) {
     int dirty=0;
     int scene=seq_ctrl_get_scene();
@@ -1477,24 +1508,7 @@ static int gui_draw_chord(int track,int full) {
     snprintf(text,sizeof(text),"T%d CHORD %s%s",track+1,cv ? "CV" : "MIDI",
         edit_step>=0 ? " EDIT" : live ? " play" : seq_ctrl_get_run_state() ? "" : " (stopped)");
     dirty|=gui_chord_text(0,x0,y0,232,text,GUI_FONT_COLOR_NORMAL);
-    // 8-step strip: the group of 8 around the playhead (else motion start)
-    {
-        int step=edit_step>=0 ? edit_step : live ? gstate.active_step[track]&63 :
-            seq_utils_clamp(song_get_motion_start(scene,track),0,63);
-        int group=step/8;
-        snprintf(text,sizeof(text),"%02d",group*8+1);
-        dirty|=gui_chord_text(1,x0,y0+14,16,text,GUI_FONT_COLOR_GREY);
-        for(int i=0;i<8;i++) {
-            uint8_t st=group*8+i==edit_step ? 3 :
-                gui_chord_strip_state(scene,track,group*8+i,live && edit_step<0);
-            st|=(group&7)<<2;  // a new group redraws
-            if(st==gstate.chord_strip[i]) continue;
-            gstate.chord_strip[i]=st;
-            static const uint32_t col[4]={0xff141414,0xff303030,0xff707070,GUI_OVERLAY_COLOR_HIGH};
-            gfx_fill_rect(x0+20+i*27,y0+13,24,12,col[st&3]);
-            dirty=1;
-        }
-    }
+    dirty|=gui_draw_step_strip(scene,track,live,edit_step);
     // Discs
     for(int k=0;k<12;k++) {
         int pc=(base+k)%12,in_key=scale>>pc&1,on=mask>>pc&1,dim=maybe>>pc&1;
@@ -1583,8 +1597,189 @@ static int gui_draw_chord(int track,int full) {
     return dirty;
 }
 
+// CV Scope: one shared full-scale plot, sampled only by the foreground GUI.
+// Each column holds four screen coordinates and their gate bits, not a framebuffer.
+enum { SCOPE_W=224, SCOPE_TOP=34, SCOPE_H=195, SCOPE_GATE=256, SCOPE_EMPTY=0xffff };
+struct scope_column { uint16_t out[4]; };
+static struct {
+    struct scope_column history[SCOPE_W];
+    uint32_t period, tick, origin, refreshed;
+    int cursor, repaint;
+    uint8_t lengths[SEQ_NUM_TRACKS];
+} scope;
+
+static uint32_t scope_period(int *changed) {
+    int scene=seq_engine_get_current_scene(), longest=0;
+    for(int t=0;t<SEQ_NUM_TRACKS;t++) {
+        int steps=seq_engine_get_effective_motion_length(t);
+        if(scope.lengths[t]!=steps) *changed=1;
+        scope.lengths[t]=steps;
+        if(song_get_midi_port_map(t,0)!=MIDI_PORT_CV_OUT &&
+                song_get_midi_port_map(t,1)!=MIDI_PORT_CV_OUT) continue;
+        if(seq_engine_get_internal_cc(t,MIDI_CTRL_CC_TRACK_MUTE,song_get_mute(scene,t))) continue;
+        int rate=seq_engine_get_internal_cc(t,MIDI_CTRL_CC_STEP_LENGTH,song_get_step_length(scene,t));
+        int div=seq_utils_step_len_to_bar_divisions(rate);
+        // Round the whole cycle, not individual fractional bar divisions.
+        int ticks=div ? (steps*4*MIDI_CLOCK_PPQ+div/2)/div : steps*seq_utils_step_len_to_ticks(rate);
+        if(ticks>longest) longest=ticks;
+    }
+    return longest ? longest : 4*MIDI_CLOCK_PPQ;
+}
+
+// Add light per RGB component (saturating). High gates use the dial's A-D
+// colours, low gates contribute one quarter as much, even on a held pitch.
+static uint32_t scope_color(unsigned mask) {
+    uint32_t color=0xff000000;
+    for(int shift=0;shift<=16;shift+=8) {
+        unsigned sum=0;
+        for(int i=0;i<4;i++) if(mask & (1u<<i)) {
+            unsigned c=(gui_chord_out_color[i]>>shift)&255;
+            sum+=(mask & (16u<<i)) ? c : c/4;
+        }
+        color|=(sum>255 ? 255 : sum)<<shift;
+    }
+    return color;
+}
+
+// Repaint a horizontal run of identical columns. At a transition the first
+// column joins the previous sample; mix only the pixels shared by traces.
+static void scope_trace(int start,int width,int join) {
+    int x=gstate.GUI_GRID_X+7+start, y=gstate.GUI_GRID_Y+SCOPE_TOP;
+    uint8_t pixels[SCOPE_H]={0};
+    const struct scope_column *sample=&scope.history[start];
+    if(sample->out[0]!=SCOPE_EMPTY) {
+        for(int i=0;i<4;i++) {
+            int a=sample->out[i]&255, b=a;
+            if(join && start && scope.history[start-1].out[i]!=SCOPE_EMPTY)
+                b=scope.history[start-1].out[i]&255;
+            unsigned mask=(sample->out[i]&SCOPE_GATE ? 17u : 1u)<<i;
+            if(a>b) {int tmp=a;a=b;b=tmp;}
+            for(int k=a;k<=b;k++) pixels[k]|=mask;
+        }
+    }
+    gfx_fill_rect(x,y,width,SCOPE_H,GUI_TEXT_BG_COLOR);
+    if(!pixels[SCOPE_H/2]) gfx_fill_rect(x,y+SCOPE_H/2,width,1,0xff303038);
+    for(int k=0;k<SCOPE_H;) {
+        unsigned mask=pixels[k];
+        int end=k+1;
+        while(end<SCOPE_H && pixels[end]==mask) end++;
+        if(mask) gfx_fill_rect(x,y+k,width,end-k,scope_color(mask));
+        k=end;
+    }
+}
+
+static void scope_draw_range(int x,int end) {
+    while(x<end) {
+        int next=x+1;
+        int join=x && memcmp(&scope.history[x],&scope.history[x-1],sizeof(struct scope_column));
+        if(!join) while(next<end && !memcmp(&scope.history[x],&scope.history[next],sizeof(struct scope_column))) next++;
+        scope_trace(x,next-x,join);
+        x=next;
+    }
+}
+
+static void scope_axes(void) {
+    int x=gstate.GUI_GRID_X+7, y=gstate.GUI_GRID_Y;
+    gfx_fill_rect(gstate.GUI_GRID_X,y,gstate.GUI_GRID_W,gstate.GUI_GRID_H,GUI_TEXT_BG_COLOR);
+    memset(gstate.chord_strip,0xff,sizeof(gstate.chord_strip));
+    memset(gstate.clock_help_rows,0,sizeof(gstate.clock_help_rows));
+    for(int i=0;i<4;i++) {
+        char name[2]={'A'+i,0};
+        gui_trk_label(x+160+i*16,y+2,8,name,gui_chord_out_color[i],GUI_TEXT_BG_COLOR);
+    }
+    gfx_fill_rect(x,y+SCOPE_TOP+SCOPE_H/2,SCOPE_W,1,0xff303038);
+    unsigned spacing=MIDI_CLOCK_PPQ;
+    while(scope.period>spacing*28) spacing*=2;
+    for(unsigned tick=0;tick<scope.period;tick+=spacing) {
+        int dx=tick*SCOPE_W/scope.period;
+        int h=tick%(4*MIDI_CLOCK_PPQ) ? 3 : 6;
+        gfx_fill_rect(x+dx,y+SCOPE_TOP-1-h,1,h,GUI_FONT_COLOR_GREY);
+        gfx_fill_rect(x+dx,y+SCOPE_TOP+SCOPE_H+1,1,h,GUI_FONT_COLOR_GREY);
+    }
+}
+
+static int gui_draw_scope(int full,int track,int edit_step) {
+    uint32_t now=time_utils_get_btime();
+    int running=seq_ctrl_get_run_state();
+    int dirty=full;
+    // A forced LCD refresh must reproduce the old sweep, even while stopped.
+    // Bound the replay burst to two columns per frame (shared MIDI queue).
+    if(full && scope.repaint) {
+        scope_axes();
+        full=0;
+    } else if(!full && now-scope.refreshed<16667) return 0;
+    scope.refreshed=now;
+    if(scope.repaint) {
+        int x=SCOPE_W-scope.repaint;
+        int end=x+2;
+        if(scope.cursor>=x && scope.cursor<end) {
+            scope_draw_range(x,scope.cursor);
+            scope_draw_range(scope.cursor+1,end);
+            gfx_fill_rect(gstate.GUI_GRID_X+7+scope.cursor,gstate.GUI_GRID_Y+SCOPE_TOP,1,SCOPE_H,0xffb0b8c0);
+        } else scope_draw_range(x,end);
+        scope.repaint=end<SCOPE_W ? SCOPE_W-end : 0;
+        dirty=1;
+    }
+    uint32_t tick=running ? midi_clock_get_tick_pos() : scope.tick;
+    if(full || tick<scope.tick) scope.origin=0;
+    // Latch length edits on the OLD sweep boundary, even if another track
+    // still sets the longest period. Anchor a new period at that boundary.
+    if(full || tick<scope.tick || tick-scope.origin>=scope.period) {
+        int changed=0;
+        uint32_t period=scope_period(&changed);
+        if(!full) scope.origin+=(tick-scope.origin)/scope.period*scope.period;
+        if(full || changed || period!=scope.period) {
+            scope.period=period;
+            memset(scope.history,0xff,sizeof(scope.history));
+            scope.cursor=-1;
+            scope.repaint=0;
+            scope.tick=tick;
+            scope_axes();
+            dirty=1;
+        }
+    }
+    char title[24];
+    snprintf(title,sizeof(title),"T%d CV SCOPE %luT",track+1,(unsigned long)scope.period);
+    dirty|=gui_chord_text(0,gstate.GUI_GRID_X+7,gstate.GUI_GRID_Y+2,152,title,GUI_FONT_COLOR_NORMAL);
+    // Editing moves only the strip; the sweep always follows actual playback.
+    int scene=edit_step>=0 ? seq_ctrl_get_scene() : seq_engine_get_current_scene();
+    dirty|=gui_draw_step_strip(scene,track,running,edit_step);
+    if(!running) return dirty;
+    int pos=((tick-scope.origin)%scope.period)*SCOPE_W/scope.period;
+    int last=scope.cursor;
+    if(last==pos && tick>=scope.tick && tick-scope.tick<scope.period) return dirty;
+    int cv[4];
+    unsigned gates=analog_out_snapshot(cv);
+    struct scope_column sample;
+    for(int i=0;i<4;i++) {
+        int v=seq_utils_clamp(cv[i],0,4095);
+        sample.out[i]=(SCOPE_H-1)-(v*(SCOPE_H-1)+2047)/4095;
+        if(gates&(1u<<i)) sample.out[i]|=SCOPE_GATE;
+    }
+    // Hold the preceding sample between GUI updates. Do not fabricate data
+    // across transport resets or long stalls, or erase the next pass early.
+    if(last>=0) {
+        int gap=(pos-last+SCOPE_W)%SCOPE_W;
+        if(tick<scope.tick || tick-scope.tick>=scope.period) gap=1;
+        for(int n=1;n<gap;n++) scope.history[(last+n)%SCOPE_W]=scope.history[last];
+        scope_draw_range(last,last+gap>SCOPE_W ? SCOPE_W : last+gap);
+        if(last+gap>SCOPE_W) scope_draw_range(0,last+gap-SCOPE_W);
+    }
+    scope.history[pos]=sample;
+    scope.cursor=pos;
+    scope.tick=tick;
+    gfx_fill_rect(gstate.GUI_GRID_X+7+pos,gstate.GUI_GRID_Y+SCOPE_TOP,1,SCOPE_H,0xffb0b8c0);
+    return 1;
+}
 static int gui_draw_clock_help(void) {
     int mode=gstate.clock_help, track_view=gui_overview_read_only();
+    if(mode==GUI_OVERVIEW_SCOPE) {
+        int entering=!gstate.clock_help_drawn || gstate.overview_read_only_drawn!=5;
+        if(gstate.overview_read_only_drawn!=5) scope.repaint=0;
+        gstate.overview_read_only_drawn=5;
+        gstate.clock_help_drawn=1;
+        return gui_draw_scope(entering,gstate.overview_track,-1);
+    }
     if(mode==GUI_OVERVIEW_LANES) track_view=2;
     if(mode==GUI_OVERVIEW_TRACKER || mode==GUI_OVERVIEW_SONG) track_view=3;
     if(mode==GUI_OVERVIEW_CHORD) track_view=4;
@@ -1673,10 +1868,14 @@ static int gui_draw_clock_help(void) {
     return dirty;
 }
 
-// Tracker / chord dial edit view: full draw on entry or view change,
-// grid restored on exit. trk_edit_drawn holds the view drawn (1 or 2).
+// Tracker / chord dial / scope: full draw on view change, grid restored on exit.
 static int gui_draw_trk_edit(void) {
     int full=gstate.trk_edit_drawn!=gstate.trk_edit;
+    if(gstate.trk_edit==3) {
+        gstate.trk_edit_drawn=3;
+        return gui_draw_scope(full,gstate.trk_edit_track,gstate.trk_edit_step);
+    }
+    scope.repaint=0;
     if(full) {
         gfx_fill_rect(gstate.GUI_GRID_X, gstate.GUI_GRID_Y,
             gstate.GUI_GRID_W, gstate.GUI_GRID_H, GUI_TEXT_BG_COLOR);
@@ -1687,6 +1886,7 @@ static int gui_draw_trk_edit(void) {
 }
 static int gui_trk_edit_restore(void) {
     if(gstate.trk_edit || !gstate.trk_edit_drawn) return 0;
+    if(gstate.trk_edit_drawn==3) scope.repaint=0;
     gstate.trk_edit_drawn = 0;
     if(gstate.clock_help) return 0;
     if(gstate.lane_edit) return 0;  // same race, other direction: lanes own the area
@@ -1723,6 +1923,7 @@ static int gui_lane_edit_restore(void) {
 static int gui_clock_help_restore(void) {
     if(gstate.clock_help || !gstate.clock_help_drawn) return 0;
     gstate.clock_help_drawn = 0;
+    scope.repaint=0;
     gstate.lane_edit_drawn = 0;  // lane edit (if active) redraws in full
     gstate.trk_edit_drawn = 0;
     gui_draw_grid_bg();
@@ -1789,6 +1990,10 @@ void gui_refresh_task(void) {
 	int lower_refresh=gstate.force_refresh;
 	if(gstate.force_refresh) {
         gstate.force_refresh = 0;
+        if((gstate.clock_help==GUI_OVERVIEW_SCOPE && gstate.clock_help_drawn &&
+                gstate.overview_read_only_drawn==5) ||
+                (!gstate.clock_help && gstate.trk_edit==3 && gstate.trk_edit_drawn==3))
+            scope.repaint=SCOPE_W;
         gstate.clock_help_drawn = 0;
         gstate.lane_edit_drawn = 0;
         gstate.trk_edit_drawn = 0;

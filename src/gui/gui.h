@@ -65,6 +65,7 @@ int gui_clock_help_active(void);
 #define GUI_OVERVIEW_LANES 253  // read-only DRUM lanes (long-press a DRUM track)
 #define GUI_OVERVIEW_TRACKER 252  // read-only tracker, one track x 6 slots
 #define GUI_OVERVIEW_SONG 251  // read-only tracker, 6 tracks of one scene
+#define GUI_OVERVIEW_SCOPE 249  // physical CV outputs A-D
 #define GUI_OVERVIEW_CHORD 250  // read-only chord dial, one VOICE track (page 5)
 // Track overviews: lanes (DRUM) or tracker pages 1-4, then Settings.
 // Scene overviews: song tracker pages 1-4, then the scene settings.

@@ -474,7 +474,7 @@ static int panel_handle_clock_help_input(int ctrl, int val) {
     }
     int mode = gui_overview_mode();
     int track_view = mode == GUI_OVERVIEW_TRACK || mode == GUI_OVERVIEW_LANES ||
-        mode == GUI_OVERVIEW_TRACKER || mode == GUI_OVERVIEW_CHORD;
+        mode == GUI_OVERVIEW_TRACKER || mode == GUI_OVERVIEW_CHORD || mode == GUI_OVERVIEW_SCOPE;
     if(track_view) {
         if(ctrl == PANEL_SW_SHIFT) {
             if(val && pstate.shift_tap_timeout) {
@@ -520,7 +520,7 @@ static int panel_handle_clock_help_input(int ctrl, int val) {
         return 0;
     // DRUM lanes stay open for Record and Run/Stop: watch a take land.
     if((gui_overview_mode()==GUI_OVERVIEW_LANES || gui_overview_mode()==GUI_OVERVIEW_TRACKER ||
-            gui_overview_mode()==GUI_OVERVIEW_SONG || gui_overview_mode()==GUI_OVERVIEW_CHORD) &&
+            mode==GUI_OVERVIEW_SONG || mode==GUI_OVERVIEW_CHORD || mode==GUI_OVERVIEW_SCOPE) &&
             !pstate.shift_state &&
             (ctrl == PANEL_SW_RECORD || ctrl == PANEL_SW_RUN_STOP)) return 0;
     // Other button presses close help before retaining their normal action.

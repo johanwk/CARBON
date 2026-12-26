@@ -98,17 +98,15 @@ static void step_edit_lanes_cursor_to_step(void);
 static void step_edit_region_overlay(int on);
 // Tracker view: the third view on VOICE tracks (slanes.on is shared, so a
 // track switch keeps the third view: lanes for DRUM, tracker for VOICE).
-// Fourth view on VOICE tracks: slanes.on == 2 shows the chord dial of the
-// edited step instead of the tracker (DRUM tracks show lanes for either).
-// Returns the GUI edit view: 0 none, 1 tracker, 2 chord dial.
+// VOICE views: 1 tracker, 2 chord dial, 3 CV scope. DRUM keeps its lanes.
 static int step_edit_tracker_active(void) {
     if(!(slanes.on && sedits.enable && sedits.event_pos != STEP_EDIT_EVENT_POS_REGION &&
         song_get_track_type(sedits.track) != SONG_TRACK_TYPE_DRUM)) return 0;
-    return slanes.on == 2 ? 2 : 1;
+    return slanes.on;
 }
 
 // Long-press Edit: compact -> expanded -> lanes (DRUM) / tracker (VOICE)
-// -> chord dial (VOICE only) -> compact.
+// -> chord dial -> CV scope (both VOICE only) -> compact.
 void step_edit_toggle_details(void) {
     if(!sedits.enable) return;
     int drum = song_get_track_type(sedits.track) == SONG_TRACK_TYPE_DRUM;
@@ -122,7 +120,7 @@ void step_edit_toggle_details(void) {
         sedits.undo_captured = 0;
         slanes.on = 0; step_details_preference = 1;
     }
-    if(slanes.on == 1 && !drum) slanes.on = 2;  // tracker -> chord dial
+    if(!drum && slanes.on && slanes.on < 3) slanes.on++;  // tracker -> dial -> scope
     else if(slanes.on) {slanes.on = 0; step_details_preference = 0;}
     else if(step_details_preference) {
         slanes.on = 1; step_details_preference = 0;

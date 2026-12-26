@@ -29,6 +29,9 @@ void analog_out_init(void);
 // run the analog out timer task
 void analog_out_timer_task(void);
 
+// Copy requested 12-bit DAC values; return gate bits 0-3 in output order.
+unsigned analog_out_snapshot(int cv[4]);
+
 // set CV output value - chan: 0-3 = CV 1-4, val: 12 bit
 void analog_out_set_cv(int chan, int val);
 
