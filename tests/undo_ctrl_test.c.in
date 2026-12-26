@@ -12,10 +12,27 @@ void song_copy_scene(int dest,int src) {assert(undo_enabled);copied++;}
 int song_get_motion_start(int scene,int track) {return 0;}
 int song_get_motion_length(int scene,int track) {return 4;}
 int song_get_magic_chance(void) {return 100;}
-int song_get_magic_range(void) {return 0;}
+static int range, voices, pairs, group, drum, leading, last_note;
+int song_get_magic_range(void) {return range;}
+int song_get_magic_notes(void) {return voices;}
+int song_get_track_type(int t) {return drum;}
+int song_get_midi_port_map(int t,int m) {return m ? MIDI_PORT_CV_OUT : SONG_PORT_DISABLE;}
+int song_get_midi_channel_map(int t,int m) {return group;}
+int song_get_cvgate_pairs(void) {return pairs;}
+int song_get_cvgate_pair_mode(int p) {return SONG_CVGATE_MODE_NOTE;}
+int song_get_step_event(int s,int t,int step,int slot,struct track_event *e) {
+ e->type=SONG_EVENT_GLIDE;return leading ? 0 : -1;
+}
 int song_get_step_length(int scene,int track) {return 10;}
 void song_clear_step(int scene,int track,int step) {assert(undo_enabled);mutations++;}
-int song_set_step_event(int scene,int track,int step,int slot,struct track_event *event) {assert(undo_enabled);mutations++;return 0;}
+int song_set_step_event(int scene,int track,int step,int slot,struct track_event *event) {
+ assert(undo_enabled && slot<SEQ_TRACK_POLY);mutations++;
+ if(!slot) last_note=-1;
+ if(leading && !slot) assert(event->type==SONG_EVENT_GLIDE);
+ else {assert(event->type==SONG_EVENT_NOTE && event->data0>last_note);
+       assert(abs(event->data0-60)<=range);last_note=event->data0;}
+ return 0;
+}
 void song_clear(void) {assert(undo_enabled);clears++;}
 void midi_clock_request_stop(void) {clock_running=0;}
 void midi_clock_request_continue(void) {clock_running=1;}
@@ -41,5 +58,12 @@ int main(void) {
  seq_ctrl_clear_song();assert(captures==4 && clears==1);
  busy=1;seq_ctrl_make_clear();seq_ctrl_make_magic();seq_ctrl_copy_scene(2);seq_ctrl_clear_song();
  assert(captures==4 && mutations==24 && copied==1 && clears==1);
- puts("undo destructive controller boundaries passed");return 0;
+ busy=0; range=12; pairs=SONG_CVGATE_PAIR_AAAA; leading=1;
+ seq_ctrl_make_magic();assert(captures==5 && mutations==24+8*6);
+ leading=0; pairs=SONG_CVGATE_PAIR_AABB;group=1;assert(magic_notes(0)==2);
+ pairs=SONG_CVGATE_PAIR_AABC;assert(magic_notes(0)==1);
+ voices=6;assert(magic_notes(0)==6);range=1;mutations=0;
+ seq_ctrl_make_magic();assert(mutations==8*4); // three available pitches
+ drum=SONG_TRACK_TYPE_DRUM;assert(magic_notes(0)==1);
+ puts("undo and polyphonic Magic tests passed");return 0;
 }

@@ -32,6 +32,7 @@ struct midi_msg {
     uint8_t status;  // status byte
     int16_t data0;  // signed intermediate note; MIDI delivery validates range
     uint8_t data1;  // data1 byte
+    uint8_t cv_id;  // internal processed CV note identity; 0 for untagged MIDI
 };
 
 _Static_assert(sizeof(struct midi_msg) == 8, "MIDI queues require eight-byte messages");

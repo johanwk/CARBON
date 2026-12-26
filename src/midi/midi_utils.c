@@ -42,6 +42,7 @@ void midi_utils_rewrite_dest(struct midi_msg *msg, int port, int channel) {
             break;
     }
     msg->port = port;
+    msg->cv_id = 0;
 }
 
 // rewrite a note on message with velocity 0 into a note off message
@@ -64,11 +65,7 @@ void midi_utils_note_on_to_off(struct midi_msg *msg) {
 
 // copy a midi message
 void midi_utils_copy_msg(struct midi_msg *dest, struct midi_msg *src) {
-    dest->port = src->port;
-    dest->len = src->len;
-    dest->status = src->status;
-    dest->data0 = src->data0;
-    dest->data1 = src->data1;
+    *dest = *src;
 }
 
 // compare two messages to see if the contents match
@@ -191,6 +188,7 @@ void midi_utils_enc_note_on(struct midi_msg *msg, int port, int channel,
     msg->port = port;
     msg->len = 3;
     msg->status = MIDI_NOTE_ON | (channel & 0x0f);
+    msg->cv_id = 0;
     msg->data0 = note;
     msg->data1 = velocity & 0x7f;
 }
@@ -201,6 +199,7 @@ void midi_utils_enc_note_off(struct midi_msg *msg, int port, int channel,
     msg->port = port;
     msg->len = 3;
     msg->status = MIDI_NOTE_OFF | (channel & 0x0f);
+    msg->cv_id = 0;
     msg->data0 = note;
     msg->data1 = velocity & 0x7f;
 }
@@ -348,6 +347,7 @@ void midi_utils_enc_3byte(struct midi_msg *msg, int port, int status,
     msg->port = port;
     msg->len = 3;
     msg->status = status;
+    msg->cv_id = 0;
     msg->data0 = data0;
     msg->data1 = data1;
 }

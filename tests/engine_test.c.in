@@ -240,6 +240,29 @@ static void put(int track, int slot, int type, int a, int b) {
     fixture[track][slot] = (struct track_event){
         .type = type, .data0 = a, .data1 = b, .length = 1};
 }
+static int magic_hits[SEQ_NUM_TRACKS];
+void seq_ctrl_magic_candidate(int scene,int track,int step) {
+    assert(scene==0 && step==magic_hits[track]%8);
+    magic_hits[track]++;
+}
+static void test_magic(void) {
+    setup();
+    enabled[2]=1;sestate.clock_div_count[2]=0;
+    sestate.bias_track_map[2]=sestate.bias_track_map[0]=sestate.bias_track_map[5]=2;
+    put(2,0,SONG_EVENT_INTERNAL_CC,36,1);
+    for(int lap=1;lap<=2;lap++) {
+        struct seq_engine_step_visit visits[SEQ_NUM_TRACKS]={0};
+        seq_engine_prepare_visits(visits);
+        assert(sestate.magic_pending==33 && magic_hits[0]==8*(lap-1));
+        for(int i=0;i<16;i++) seq_engine_magic_task();
+        assert(!sestate.magic_pending && magic_hits[0]==8*lap && magic_hits[5]==8*lap);
+    }
+    seq_engine_apply_internal_cc(2,36,0);assert(!sestate.magic_pending);
+    test_record_mode=SEQ_CTRL_RECORD_ARM;seq_engine_apply_internal_cc(2,36,1);
+    assert(!sestate.magic_pending);
+    test_record_mode=SEQ_CTRL_RECORD_IDLE;seq_engine_apply_internal_cc(2,36,1);
+    seq_engine_clear_internal_cc();assert(!sestate.magic_pending);
+}
 static void test_mixed_and_cleanup(void) {
     struct seq_engine_step_visit visits[SEQ_NUM_TRACKS] = {0};
     uint32_t expected;
@@ -903,6 +926,7 @@ int main(void) {
     test_note_delays();
     test_harmony();
     test_root_offsets();
+    test_magic();
     test_mixed_and_cleanup();
     test_cycles_and_history();
     test_scene_activation();

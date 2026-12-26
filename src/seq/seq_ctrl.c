@@ -1429,11 +1429,63 @@ void seq_ctrl_flip_arp_enable(void) {
     }
 }
 
+// Auto follows the widest pitch group, not the number of MIDI destinations.
+static int magic_notes(int track) {
+    if(song_get_track_type(track)==SONG_TRACK_TYPE_DRUM) return 1;
+    int count=song_get_magic_notes();
+    if(count) return count;
+    int width=1;
+    for(int map=0;map<SEQ_NUM_TRACK_OUTPUTS;map++) {
+        if(song_get_midi_port_map(track,map)!=MIDI_PORT_CV_OUT) continue;
+        int group=song_get_midi_channel_map(track,map);
+        if(group<0 || group>=SONG_CVGATE_NUM_PAIRS || song_get_cvgate_pair_mode(group)!=SONG_CVGATE_MODE_NOTE) continue;
+        int pairs=song_get_cvgate_pairs();
+        if(pairs==SONG_CVGATE_PAIR_AAAA && group==0) return 4;
+        if((pairs==SONG_CVGATE_PAIR_AABB && group<2) || (pairs==SONG_CVGATE_PAIR_AABC && group==0)) width=2;
+    }
+    return width;
+}
+
+static void magic_step(int scene,int track,int step,int count) {
+    int range=song_get_magic_range(), pool=2*range+1;
+    int pitches[SEQ_TRACK_POLY];
+    int first=0;
+    struct track_event glide;
+    // Retain a leading glide for generated chords if it fits alongside the notes.
+    if(count>1 && count<SEQ_TRACK_POLY && !song_get_step_event(scene,track,step,0,&glide) &&
+            glide.type==SONG_EVENT_GLIDE) first=1;
+    song_clear_step(scene,track,step);
+    if(first) song_set_step_event(scene,track,step,0,&glide);
+    struct track_event event={.type=SONG_EVENT_NOTE,.data1=96,.delay=SEQ_START_DELAY_INHERIT};
+    int rate=song_get_step_length(scene,track);
+    int div=seq_utils_step_len_to_bar_divisions(rate);
+    event.length=(div ? 4*MIDI_CLOCK_PPQ/div : seq_utils_step_len_to_ticks(rate))/2;
+    // Choose a random rank among remaining pitches. Sorted insertion avoids
+    // duplicate pitches and unbounded retries even for a one-note range.
+    if(count>pool) count=pool;
+    for(int i=0;i<count;i++) {
+        int note=60-range+(pool-i>1 ? rand()%(pool-i) : 0);
+        int j=0;
+        while(j<i && pitches[j]<=note) {note++;j++;}
+        for(int k=i;k>j;k--) pitches[k]=pitches[k-1];
+        pitches[j]=note;
+    }
+    for(int i=0;i<count;i++) {
+        event.data0=pitches[i];
+        song_set_step_event(scene,track,step,first+i,&event);
+    }
+}
+
+void seq_ctrl_magic_candidate(int scene,int track,int step) {
+    if(song_get_magic_chance() > rand()%SONG_MAGIC_CHANCE_MAX)
+        magic_step(scene,track,step,magic_notes(track));
+}
+
 // make magic on tracks - affects the current active tracks / region
 void seq_ctrl_make_magic(void) {
     int captured = 0;
-    int track, i, start, len, step, temp;
-    struct track_event event = {.delay = SEQ_START_DELAY_INHERIT};
+    int track, i, start, len, step;
+    int scene=seq_engine_get_current_scene();
     seq_ctrl_set_record_mode(SEQ_CTRL_RECORD_IDLE);  // stop recording
     // process currently selected tracks
     for(track = 0; track < SEQ_NUM_TRACKS; track ++) {
@@ -1441,33 +1493,18 @@ void seq_ctrl_make_magic(void) {
             continue;
         }
         // process steps in the active region
-        start = song_get_motion_start(seq_engine_get_current_scene(), track);
-        len = song_get_motion_length(seq_engine_get_current_scene(), track);
-        // check each step
+        start = song_get_motion_start(scene, track);
+        len = song_get_motion_length(scene, track);
+        int count=magic_notes(track);
         for(i = 0; i < len; i ++) {
-            // figure out if we touch this note or not
+            // Magic Chance applies once per step, not once per voice.
             if(song_get_magic_chance() > (rand() % SONG_MAGIC_CHANCE_MAX)) {
                 if(!captured) {
                     if(seq_engine_undo_capture() < 0) return;
                     captured = 1;
                 }
                 step = (start + i) & (SEQ_NUM_STEPS - 1);
-                song_clear_step(seq_engine_get_current_scene(), track, step);
-                // make a new random note
-                event.type = SONG_EVENT_NOTE;
-                temp = song_get_magic_range();
-                if(temp == 0) {
-                    event.data0 = 60;  // middle C
-                }
-                else {
-                    event.data0 = 60 +
-                        (rand() % ((temp << 1) + 1)) - temp;  // +/- range
-                }
-                event.data1 = 0x60;  // default
-                event.length = seq_utils_step_len_to_ticks(
-                    song_get_step_length(seq_engine_get_current_scene(), track)) >> 1;
-                song_set_step_event(seq_engine_get_current_scene(), track,
-                    step, 0, &event);
+                magic_step(scene,track,step,count);
             }
         }
     }

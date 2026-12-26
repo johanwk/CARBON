@@ -109,6 +109,8 @@ struct seq_engine_state {
     uint8_t straight;
     uint8_t timing_pending[SEQ_NUM_TRACKS][2]; // choice+1, zero=none
     uint8_t timing_scene;
+    uint8_t magic_pending;
+    struct { uint8_t next, remaining, source; } magic[SEQ_NUM_TRACKS];
     uint8_t glide_duration[SEQ_NUM_TRACKS];
     uint8_t glide_curve[SEQ_NUM_TRACKS];
     uint8_t scheduling_glide[SEQ_NUM_TRACKS];
@@ -288,6 +290,30 @@ void seq_engine_init(void) {
     state_change_register(seq_engine_handle_state_change, SCEC_CTRL);
 }
 
+static void seq_engine_magic_task(void) {
+    static unsigned round_robin;
+    if(!sestate.magic_pending) return;
+    if(!midi_clock_get_running() || seq_ctrl_get_record_mode()!=SEQ_CTRL_RECORD_IDLE ||
+            !song_snapshot_idle()) {
+        sestate.magic_pending=0;
+        return;
+    }
+    // One candidate step per millisecond. Repeated triggers coalesce while busy.
+    for(int i=0;i<SEQ_NUM_TRACKS;i++) {
+        int t=round_robin;
+        round_robin=(round_robin+1)%SEQ_NUM_TRACKS;
+        if(!(sestate.magic_pending & (1u<<t))) continue;
+        if(sestate.bias_track_map[t]!=sestate.magic[t].source) {
+            sestate.magic_pending &= ~(1u<<t);
+            continue;
+        }
+        seq_ctrl_magic_candidate(sestate.scene_current,t,sestate.magic[t].next);
+        sestate.magic[t].next=(sestate.magic[t].next+1)&(SEQ_NUM_STEPS-1);
+        if(!--sestate.magic[t].remaining) sestate.magic_pending &= ~(1u<<t);
+        break;
+    }
+}
+
 // realtime tasks for the engine - handling keyboard input
 void seq_engine_timer_task(void) {
     struct midi_msg msg;
@@ -340,6 +366,9 @@ void seq_engine_timer_task(void) {
         }
     }
 
+    // Only after playback has frozen all visits for this tick. Spread even
+    // a six-track, 64-step mutation over timer passes, not the clock callback.
+    seq_engine_magic_task();
     // other tasks
     metronome_timer_task();
     // recalculate stuff often - must be responsive enough to work well in
@@ -772,6 +801,7 @@ void seq_engine_run(uint32_t tick_count) {
 void seq_engine_set_run_state(int run) {
     int track, mapnum;
     if(!run) {
+        sestate.magic_pending=0;
         snapshot_queued = undo_queued = 0;
         memset(sestate.timing_pending, 0, sizeof(sestate.timing_pending));
         memset(sestate.pitch_pending, 0, sizeof(sestate.pitch_pending));
@@ -868,6 +898,11 @@ int seq_engine_get_internal_cc(int track, int controller, int fallback) {
         return sestate.internal_cc[track][index];
     }
     return fallback;
+}
+
+int seq_engine_step_elapsed(int track) {
+    int count = sestate.clock_div_count[track];
+    return count ? count - 1 : (sestate.step_size[track] > 0 ? sestate.step_size[track] - 1 : 0);
 }
 
 int seq_engine_get_effective_motion_start(int track) {
@@ -1663,19 +1698,18 @@ void seq_engine_track_start_note(int track, int step, int length, int delay, str
         }
         free_slot = min_time_remain_slot;
     }
-    // Humanized voices have independent release identity, even when shorter
-    // retriggers finish before an older same-pitch voice. This internal port
-    // tag never reaches wire routing; outproc retains it for release matching.
-    struct midi_msg human_msg;
+    // Keep simultaneous unisons distinct even when their releases are out of
+    // order. The internal port tag never reaches wire routing or arp input.
+    struct midi_msg scheduled;
     int human = !sestate.arp_enable[track] && on_msg->data1 > 0 &&
         song_get_ratchet_mode(sestate.scene_current, track, step) <= 1 &&
         sestate.humanize[track].value[HUMANIZE_ENABLE];
-    if(human) {
-        human_msg = *on_msg;
-        human_msg.port = -2 - free_slot;
-        human_msg.data1 = humanize_velocity(&sestate.humanize[track],
+    if(!sestate.arp_enable[track]) {
+        scheduled = *on_msg;
+        scheduled.port = -2 - free_slot;
+        if(human) scheduled.data1 = humanize_velocity(&sestate.humanize[track],
             &sestate.humanize_random[track], on_msg->data1);
-        on_msg = &human_msg;
+        on_msg = &scheduled;
     }
     // now we have a slot we can use for this new note
     // put the note data into the slot and ensure it has a valid length
@@ -1894,6 +1928,19 @@ void seq_engine_apply_internal_cc(int source_track, int controller, int value) {
         if(target == source_track || sestate.bias_track_map[target] != source_track) {
             continue;
         }
+        if(controller == MIDI_CTRL_CC_MAGIC) {
+            if(value>0 && value<=127 && !(sestate.magic_pending & (1u<<target)) &&
+                    seq_ctrl_get_record_mode()==SEQ_CTRL_RECORD_IDLE && song_snapshot_idle()) {
+                sestate.magic[target].source=source_track;
+                int start=seq_engine_get_effective_motion_start(target);
+                int length=seq_engine_get_effective_motion_length(target);
+                if(length<1 || length>SEQ_NUM_STEPS) continue;
+                sestate.magic[target].next=start;
+                sestate.magic[target].remaining=length;
+                sestate.magic_pending |= 1u<<target;
+            }
+            continue;
+        }
         if(controller == MIDI_CTRL_CC_GLIDE_CURVE) {
             if(value >= 0 && value <= 127) sestate.glide_curve[target] = value;
             continue;
@@ -1976,6 +2023,7 @@ void seq_engine_refresh_internal_cc_target(int track, int controller) {
 
 // discard all transient automation; stored song values remain untouched
 void seq_engine_clear_internal_cc(void) {
+    sestate.magic_pending=0;
     memset(sestate.pitch_pending, 0, sizeof(sestate.pitch_pending));
     memset(sestate.timing_pending, 0, sizeof(sestate.timing_pending));
     outproc_reset_glide_owners();

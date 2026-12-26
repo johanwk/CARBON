@@ -69,6 +69,9 @@ int song_get_mute(int scene,int track) {return scene&1;}
 int song_get_transpose(int scene, int track) { return 0; }
 static int bias_ui=-1;
 int song_get_bias_track(int scene, int track) { return bias_ui; }
+static int magic_count;
+int song_get_magic_notes(void) {return magic_count;}
+void song_set_magic_notes(int count) {magic_count=count;}
 int song_get_magic_range(void) { return 12; }
 int song_get_magic_chance(void) { return 100; }
 void log_error(char *fmt, ...) { assert(!"unexpected error"); }
@@ -779,11 +782,14 @@ static int scope_cv[4];
 btime time_utils_get_btime(void) {return scope_us;}
 uint32_t midi_clock_get_tick_pos(void) {return scope_ticks;}
 unsigned analog_out_snapshot(int cv[4]) {memcpy(cv,scope_cv,sizeof(scope_cv));return 5;}
-static int scope_long=16, scope_short=8;
+static int scope_long=16, scope_short=8, elapsed;
+int seq_engine_step_elapsed(int t) {return elapsed;}
+int seq_engine_get_effective_motion_start(int t) {return motion_start_ui;}
 int seq_engine_get_effective_motion_length(int track) {return track==3 ? scope_long : scope_short;}
 static void test_scope(void) {
     menu_port_ui=MIDI_PORT_CV_OUT; rate_ui=SEQ_UTILS_STEP_16TH; clock_override=-1;
     ui_running=1; gstate.GUI_GRID_W=gstate.GUI_GRID_H=238;
+    gstate.active_step[3]=0; motion_start_ui=0;
     gui_track_overview_open(0);gui_overview_page(9);
     assert(gui_overview_mode()==GUI_OVERVIEW_SCOPE);
     assert(gui_draw_clock_help() && scope.period==384 && !scope.cursor);
@@ -814,6 +820,15 @@ static void test_scope(void) {
     assert(scope.period==384);
     scope_ticks=1152; scope_us+=20000; gui_draw_clock_help();
     assert(scope.period==240 && scope.cursor==0 && scope.history[100].out[0]==SCOPE_EMPTY);
+    // Four steps starting at 33, playhead on 35; the edit cursor is independent.
+    scope_long=scope_short=4; motion_start_ui=32; gstate.active_step[0]=34;
+    scope_ticks=0; scope_us+=20000; gui_draw_scope(1,0,32);
+    assert(scope.cursor==SCOPE_W/2 && scope.history[0].out[0]==SCOPE_EMPTY);
+    scope_ticks=48; scope_us+=20000; gstate.active_step[0]=32; gui_draw_scope(0,0,35);
+    assert(scope.cursor==0 && scope.history[SCOPE_W/2].out[0]!=SCOPE_EMPTY);
+    motion_start_ui=63; gstate.active_step[0]=0; elapsed=12;
+    gui_draw_scope(1,0,-1);assert(scope.cursor==3*SCOPE_W/8);
+    elapsed=motion_start_ui=0;
     ui_running=0;
     menu_port_ui=0; gui_clock_help_set(0);
 }

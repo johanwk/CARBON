@@ -1,0 +1,109 @@
+#+title: Polyphonic CV glide
+
+* Setup
+
+Use Note mode and route a VOICE track to a pitch group:
+
+| Configuration | Pitch groups                              |
+|---------------+-------------------------------------------|
+| AAAA          | A: four voices                            |
+| AABB          | A and B: two independent two-voice groups |
+| AABC          | A: two voices; B and C: mono              |
+| ABCD          | A, B, C and D: mono                       |
+
+Use a separate group per track where possible. No new song fields,
+external MIDI messages or LCD commands are required.
+
+** Glide with and without Arp
+
+With Arp off, put =Gli= *before* the destination notes on each step.
+It affects subsequent note slots on that step only.
+
+With Arp on, =Gli= on the input step is ignored. The generated attacks
+use the track-wide settings instead. On another track configured as a
+Bias source for the arpeggiated track, send:
+
+- =CCi 34= :: Glide duration (0 off, 1–8 for 1/128 through 1/1).
+- =CCi 35= :: Glide curve (64 linear, lower for a slow start, higher
+  for a fast start).
+
+For example, set =CCi 34= to 4 and =CCi 35= to 64 for a linear 1/16 glide.
+The curve alone does not enable glide. These controls also work without Arp.
+
+* Try it
+
+Turn Arp off. Alternate these steps in AAAA at 120 BPM, with 1/4 step
+length and gates shorter than a step. Pitches are MIDI note numbers.
+Disable other pitch processing and watch the CV Scope.
+
+| Step | Slot 1            | Slots 2–5      |
+|------+-------------------+----------------|
+|    1 | Gli 1/4, curve 64 | 60, 64, 67, 72 |
+|    2 | Gli 1/4, curve 64 | 74, 67, 65, 60 |
+
+Starting from reset, A stays on 60, B moves 64 → 65, C stays on 67 and
+D moves 72 → 74. The ramps last 500 ms. Common tones still get normal
+gates; this is not a legato or tie command. A gate can close before its
+ramp ends. Reordering the chord does not force octave changes.
+
+* Implementation choices
+
+** Grouping and capacity
+
+[[file:src/cvproc.c]] groups consecutive pitch attacks by destination within
+one CV timer pass (nominally 1 ms). It commits pending attacks before a
+non-attack on that destination or at the end of the pass. Other groups
+can interleave. There is no waiting for a future tick. Delayed notes,
+ratchets and arpeggios arriving separately are separate decisions. Tracks
+sharing a group can participate in one decision; existing glide priority
+still applies.
+
+Held, pedal-sustained and Root-reserved outputs are unavailable. There is
+no voice stealing: the earliest attacks that fit are admitted. A later
+release does not retroactively free a voice. If notes go missing, check
+gate overlap and sustain first.
+
+** Assignment and ramps
+
+If any admitted pitch requests a nonzero glide, match the whole group,
+including instant attacks. Otherwise use first-free order. Each note keeps
+its duration and curve. A voice without pitch history starts immediately;
+group or mode reset invalidates history. Each ramp starts from the current
+Q16 DAC position, not the previous destination.
+
+[[file:src/seq/voice_leading.h]] evaluates at most 24 complete assignments
+using fixed-size storage. It minimises, in order:
+
+1. Outputs without pitch history.
+2. Sum of squared pitch travel.
+3. Number of moving voices.
+4. Inversions of the previous pitch order.
+
+Exact ties retain ascending output order for the incoming events. Travel
+uses the calibrated, bent and clipped destination relative to instantaneous
+DAC position, normalised by the jack's calibrated slope to 1/64 semitone
+units. Crossing is a tie-break, not a guarantee: different curves or
+durations can cross. No automatic voicing, transposition or octave
+selection occurs here.
+
+** Releases and exclusions
+
+[[file:src/seq/seq_engine.c]] tags scheduled non-Arp events by active slot.
+[[file:src/seq/outproc.c]] carries a nonzero track/output-record identity in
+the spare byte of the eight-byte internal message. A released or dropped
+unison cannot silence another processed voice by pitch alone. Untagged
+input releases the oldest matching pitch first. Pedal-up releases only
+sustained voices. Gate release leaves pitch history intact.
+
+Velocity and CC outputs, ABCD drum hits, mono priorities and external MIDI
+portamento are not voice-led. The external synth owns MIDI voice allocation.
+The scope is a monitor, not part of the allocator.
+
+* Verification
+
+- [[file:tests/glide_cv_test.c.in]] exercises allocation, interrupted ramps,
+  independent groups, sustain, capacity and reset via the real MIDI queue.
+- [[file:tests/pitch_integration_test.c.in]] checks release identity through
+  the engine and output processor, and local versus Bias-controlled Arp glide.
+- On hardware, check clock jitter with full chords, ratchets and remote LCD
+  enabled. Host tests cannot establish interrupt timing.

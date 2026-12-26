@@ -745,6 +745,13 @@ static void panel_menu_tonality_row(int item, struct clock_menu_row *row) {
             sprintf(tempstr, "%2d", song_get_magic_range());
             snprintf(row->value, sizeof(row->value), "%s", tempstr);
             break;
+        case PANEL_MENU_TONALITY_MAGIC_NOTES:
+            snprintf(row->subtitle, sizeof(row->subtitle), "Magic Notes");
+            snprintf(row->name, sizeof(row->name), "Magic Notes");
+            temp=song_get_magic_notes();
+            if(temp) snprintf(row->value, sizeof(row->value), "%d",temp);
+            else snprintf(row->value, sizeof(row->value), "Auto");
+            break;
         case PANEL_MENU_TONALITY_MAGIC_CHANCE:
             snprintf(row->subtitle, sizeof(row->subtitle), "%s", "Magic Chance");
             snprintf(row->name, sizeof(row->name), "%s", "Chance");
@@ -1462,6 +1469,9 @@ static void panel_menu_edit_tonality_item(int item,int change) {
         case PANEL_MENU_TONALITY_MAGIC_RANGE:
             seq_ctrl_adjust_magic_range(change);
             break;
+        case PANEL_MENU_TONALITY_MAGIC_NOTES:
+            song_set_magic_notes(seq_utils_clamp(song_get_magic_notes()+change,0,SEQ_TRACK_POLY));
+            break;
         case PANEL_MENU_TONALITY_MAGIC_CHANCE:
             seq_ctrl_adjust_magic_chance(change);
             break;
@@ -1808,16 +1818,17 @@ const char *panel_menu_overview_help(int mode,int item,int line) {
         if(item==8) return line?"Remote CCs can change values.":"Enable MIDI remote control.";
         return line?"Normal Live behaviour.":"Automatic live-input mode.";
     }
-    static const char *h[8][2]={
+    static const char *h[PANEL_MENU_TONALITY_SCENE_ROOT1][2]={
         {"Shows effective scale/root.","Edits base; Hrm may override."},
         {"Edit stored/queued transpose.","CCi17 may override base."},
         {"Scene/track Bias source.","Notes and controls can route."},
         {"Track voice or drum mode.","Normal drum pitch rules."},
         {"Song Magic pitch range.","Edits do not execute Magic."},
         {"Song Magic change chance.","Edits do not execute Magic."},
+        {"Magic: Auto or 1-6 notes.","Auto follows pitch CV width."},
         {"Song swing percentage.","Normal clock policy applies."},
         {"Song root or legacy Off.","Scenes may override this."}};
-    if(item>=8) return line?"Song inherits; Off is legacy.":"Root for the named scene.";
+    if(item>=PANEL_MENU_TONALITY_SCENE_ROOT1) return line?"Song inherits; Off is legacy.":"Root for the named scene.";
     return h[item][line];
 }
 void panel_menu_overview_edit(int mode,int item,int change) {

@@ -23,6 +23,9 @@ int main(void) {
     struct track_event expected[6], actual;
     int i;
     memset(&song, 0, sizeof(song));
+    song.magic_notes=0xff;assert(song_get_magic_notes()==0);
+    for(i=0;i<=SEQ_TRACK_POLY;i++) {song_set_magic_notes(i);assert(song_get_magic_notes()==i);}
+    song_set_magic_notes(0);
     song.magic_num = SONG_MAGIC_NUM;
     song_set_version_to_current();
     for(i = 0; i < SEQ_NUM_TRACKS; i ++) {
@@ -135,6 +138,12 @@ int main(void) {
     assert(!song_load(0)); song_timer_task();
     assert(!song_get_step_event(0,0,0,2,&actual));
     assert(actual.type==SONG_EVENT_INTERNAL_CC && actual.data0==35 && actual.data1==127);
+    actual.data0=36; actual.data1=1;
+    assert(!song_set_step_event(0,0,0,2,&actual));
+    assert(!song_save(0));song_timer_task();memset(&song,0,sizeof(song));
+    assert(!song_load(0));song_timer_task();
+    assert(!song_get_step_event(0,0,0,2,&actual));
+    assert(actual.type==SONG_EVENT_INTERNAL_CC && actual.data0==36 && actual.data1==1);
     for(int mask=0;mask<64;mask++) {
         actual=(struct track_event){.type=SONG_EVENT_SCENE,.data0=mask};
         assert(!song_set_step_event(0,0,0,3,&actual));

@@ -216,6 +216,10 @@ static int outproc_enqueue(int track, int destination, struct midi_msg *input, s
     int i;
     for(i = 0; i < OUTPROC_MAX_NOTES; i ++) {
         if(!opstate.notes[track][i].input.status) {
+            // Preserve identity through quantisation and unisons. Saved output is
+            // also the source of releases, transpose retriggers and cleanup.
+            _Static_assert(SEQ_NUM_TRACKS * OUTPROC_MAX_NOTES <= 255, "CV note id overflow");
+            if(output->port == MIDI_PORT_CV_OUT) output->cv_id = 1 + track * OUTPROC_MAX_NOTES + i;
             opstate.notes[track][i].input = *input;
             opstate.notes[track][i].output = *output;
             opstate.notes[track][i].destination = destination;

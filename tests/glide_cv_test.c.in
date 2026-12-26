@@ -21,6 +21,100 @@ static void attack(int out, int note, int duration, int curve) {
     assert(!midi_stream_send_msg(&m)); cvproc_timer_task();
 }
 static void advance(int ms) { while(ms--) cvproc_timer_task(); }
+static void queue_note(int group,int note,int id,int duration,int curve) {
+    struct midi_msg m={.port=MIDI_PORT_CV_OUT,.status=MIDI_NOTE_ON|group,.cv_id=id,
+        .len=GLIDE_CV_FLAG|curve,.data0=note|(duration<<7),.data1=100};
+    assert(!midi_stream_send_msg(&m));
+}
+static void release(int group,int note,int id) {
+    struct midi_msg m={.port=MIDI_PORT_CV_OUT,.status=MIDI_NOTE_OFF|group,.len=3,.data0=note,.cv_id=id};
+    assert(!midi_stream_send_msg(&m));
+}
+static void pedal(int group,int value) {
+    struct midi_msg m={.port=MIDI_PORT_CV_OUT,.status=MIDI_CONTROL_CHANGE|group,.len=3,
+        .data0=MIDI_CONTROLLER_DAMPER,.data1=value};
+    assert(!midi_stream_send_msg(&m));
+}
+// All permutations and non-empty subsets: the unique zero-cost assignment
+// must win regardless of attack order or holes in the available output mask.
+static void assignment_tests(void) {
+    for(unsigned mask=1;mask<16;mask++) {
+        for(unsigned code=0;code<256;code++) {
+            struct voice_costs costs={.available=mask,.history=mask};
+            uint8_t result[4]={0}, expected[4];
+            unsigned seen=0;
+            int count=0;
+            for(int j=0;j<4;j++) {
+                int s=(code>>(2*j))&3;
+                if(!(mask&(1u<<s)) || (seen&(1u<<s))) continue;
+                seen|=1u<<s;
+                expected[count]=s;
+                for(int k=0;k<4;k++) costs.distance[count][k]=(s-k)*64;
+                count++;
+            }
+            if(seen!=mask) continue;
+            voice_lead(&costs,count,result);
+            assert(!memcmp(result,expected,count));
+        }
+    }
+}
+static void poly_tests(void) {
+    tempo=120;
+    cvproc_set_pair_mode(0,CVPROC_MODE_NOTE);
+    cvproc_set_pairs(CVPROC_PAIRS_AAAA);
+    for(int i=0;i<4;i++) queue_note(0,60+4*i,i+1,6,64);
+    cvproc_timer_task();
+    for(int i=0;i<4;i++) {
+        assert(gates[i] && !cvstate.ramp[i].duration && cvstate.out_note[i]==60+4*i);
+        release(0,60+4*i,i+1);
+    }
+    // Greedy would send 63 to B. Whole-chord matching sends it to A.
+    queue_note(0,63,1,6,12); queue_note(0,72,2,0,64);
+    queue_note(0,68,3,6,64); queue_note(0,65,4,4,110);
+    cvproc_timer_task();
+    assert(cvstate.out_note[0]==63 && cvstate.out_note[1]==65);
+    assert(cvstate.out_note[2]==68 && cvstate.out_note[3]==72);
+    assert(cvstate.ramp[0].duration==500 && cvstate.ramp[0].curve==12);
+    assert(cvstate.ramp[1].duration==125 && cvstate.ramp[1].curve==110);
+    assert(!cvstate.ramp[3].duration);
+    release(0,63,1);release(0,65,4);release(0,68,3);release(0,72,2);
+    advance(500);
+    queue_note(0,71,5,6,64);queue_note(0,67,6,6,64);cvproc_timer_task();
+    assert(!gates[0] && !gates[1] && gates[2] && gates[3]);
+    // No glide: first free. Two equal targets, independent releases, no stealing.
+    queue_note(0,70,7,0,64);queue_note(0,70,8,0,64);queue_note(0,70,9,6,64);
+    release(0,70,9);release(0,70,8);cvproc_timer_task();
+    assert(gates[0] && !gates[1] && cvstate.voice_id[0]==7);
+    pedal(0,64);release(0,70,7);queue_note(0,70,10,4,64);cvproc_timer_task();
+    assert(gates[0] && gates[1] && cvstate.sustained[0]);
+    pedal(0,0);cvproc_timer_task();assert(!gates[0] && gates[1] && gates[2] && gates[3]);
+
+    cvproc_set_pairs(CVPROC_PAIRS_ABCD);cvproc_set_pairs(CVPROC_PAIRS_AABB);
+    // Interleaved groups; a control on B must not split A's attacks.
+    for(int g=0;g<2;g++) {queue_note(g,48,1,0,64);queue_note(g,72,2,0,64);}
+    cvproc_timer_task();
+    for(int g=0;g<2;g++) {release(g,48,1);release(g,72,2);}
+    queue_note(0,61,3,6,64);queue_note(1,74,4,6,64);pedal(1,127);
+    queue_note(0,73,5,6,64);queue_note(1,46,6,6,64);cvproc_timer_task();
+    assert(cvstate.out_note[0]==61 && cvstate.out_note[1]==73);
+    assert(cvstate.out_note[2]==46 && cvstate.out_note[3]==74);
+    release(1,74,4);pedal(1,0);cvproc_timer_task();assert(gates[2] && !gates[3]);
+
+    // A is travelling from 48 toward 84, B remains at 72. At 100ms A is
+    // still near 55: current pitch (not the destination) must win for 54.
+    cvproc_set_pairs(CVPROC_PAIRS_AABC);
+    queue_note(0,48,1,0,64);queue_note(0,72,2,0,64);release(0,48,1);
+    queue_note(0,84,3,6,64);release(0,84,3);release(0,72,2);cvproc_timer_task();
+    advance(99);int before=dac[0];queue_note(0,54,4,6,64);cvproc_timer_task();
+    assert(gates[0] && !gates[1] && dac[0]>=before && dac[0]-before<5);
+    assert(cvstate.out_note[0]==54 && cvstate.ramp[0].duration==500);
+    cvproc_set_reserved_out(0);queue_note(0,50,5,4,64);cvproc_timer_task();
+    assert(!gates[0] && gates[1]);cvproc_set_reserved_out(-1);
+    cvproc_set_pair_mode(0,CVPROC_MODE_VELO);queue_note(0,52,6,6,64);cvproc_timer_task();
+    assert(gates[0] && !cvstate.ramp[0].duration && dac[0]==3200);
+    cvproc_set_pair_mode(0,CVPROC_MODE_NOTE);attack(0,50,4,64);
+    assert(!cvstate.ramp[0].duration);
+}
 int main(void) {
     for(int c=0;c<128;c++) {
         uint32_t prev=0; assert(glide_curve(0,c)==0);
@@ -84,6 +178,8 @@ int main(void) {
     advance(20); int velocity=dac[0]; advance(20); assert(dac[0]==velocity);
     cvproc_set_pairs(CVPROC_PAIRS_AAAA);
     for(int i=0;i<4;i++) assert(!cvstate.ramp[i].duration);
-    puts("glide curves/CV/queue tests passed");
+    assignment_tests();
+    poly_tests();
+    puts("glide curves/CV/queue/polyphonic voice-leading tests passed");
     return 0;
 }

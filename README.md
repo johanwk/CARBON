@@ -137,7 +137,8 @@ songs; faithful downgrade of 1.38/1.39 songs is not supported.
   Song replacement is not atomic across five sectors.
 - Local Gli applies to later Note slots on its step. Persistent CCi34/35 are
   transient Bias-target overrides, including generated arp output. MIDI glide
-  depends on the receiving synth; CV glide requires mono pitch groups.
+  depends on the receiving synth. Pitch CV supports independent mono ramps
+  and [polyphonic voice-leading glide](CV-VOICE-LEADING.org) in AABC, AABB and AAAA.
 - Grid strokes preview current state, not future probability or automation.
 - Songs using Arp Speed Chord need 1.38 or later. Host tools support 1.38
   and 1.39 (schema5). 1.39 does not change the song format.

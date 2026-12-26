@@ -320,6 +320,8 @@ void seq_ctrl_flip_arp_enable(void);
 
 // make magic on tracks - affects the current active tracks / region
 void seq_ctrl_make_magic(void);
+// One CCi Magic trial, independent of selection and panel Undo.
+void seq_ctrl_magic_candidate(int scene, int track, int step);
 
 // clear tracks - affects the current active tracks / region
 void seq_ctrl_make_clear(void);

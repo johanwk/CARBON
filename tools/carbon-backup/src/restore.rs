@@ -48,7 +48,7 @@ pub fn diff(before:&[u8],after:&[u8])->Result<Value,String>{
 pub fn event_valid(version:u8,e:&[u8])->bool{
     match e[0] {
         0|4|5=>true,
-        1=>((16..=29).contains(&e[1]) && e[2]<=127) || (version>=36 && ((e[1]==34 && e[2]<=8)||(e[1]==35 && e[2]<=127))),
+        1=>((16..=29).contains(&e[1]) && e[2]<=127) || (version>=36 && ((e[1]==34 && e[2]<=8)||(e[1]==35 && e[2]<=127))) || (version>=39 && e[1]==36 && e[2]<=127),
         8=>version>=36 && e[1]<=8 && e[2]<=127,
         9=>version>=37 && e[1]<=63 && e[2]==0,
         2=>e[1]<=100,3=>e[1]<=27 && e[2]<=7,

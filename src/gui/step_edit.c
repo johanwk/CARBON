@@ -1057,7 +1057,8 @@ static int step_edit_adjust_cci_value(int controller, int raw, int change) {
     int direction = change > 0 ? 1 : -1;
     int steps = seq_utils_clamp(change > 0 ? change : -change, 0, 128);
     int decoded, next, candidate;
-    if(controller == MIDI_CTRL_CC_GLIDE_CURVE) return seq_utils_clamp(raw + change, 0, 127);
+    if(controller == MIDI_CTRL_CC_MAGIC || controller == MIDI_CTRL_CC_GLIDE_CURVE)
+        return seq_utils_clamp(raw + change, 0, 127);
     if(controller == MIDI_CTRL_CC_GLIDE) return seq_utils_clamp(raw + change, 0, GLIDE_MAX);
     if(!change) return raw;
     if(controller == MIDI_CTRL_CC_EUCLIDEAN_ROTATION) {
@@ -1206,11 +1207,14 @@ void step_edit_adjust_step(int change, int mode, int single, int shift) {
                             continue;
                         }
                     }
-                    // Internal CC: 16-29 plus 34-35; external-only 30-33 are skipped.
+                    // Internal CC: 16-29 plus 34-36; external-only 30-33 are skipped.
                     else if(event.type == SONG_EVENT_INTERNAL_CC) {
                         int index = event.data0 >= MIDI_CTRL_CC_GLIDE ? event.data0 - MIDI_CTRL_CC_GLIDE + 14 : event.data0 - 16;
-                        index = seq_utils_clamp(index + change, 0, 15);
-                        event.data0 = index >= 14 ? MIDI_CTRL_CC_GLIDE + index - 14 : index + 16;
+                        index = seq_utils_clamp(index + change, 0, 16);
+                        int next = index >= 14 ? MIDI_CTRL_CC_GLIDE + index - 14 : index + 16;
+                        // Require an explicit opt-in before rewriting another track.
+                        if(next==MIDI_CTRL_CC_MAGIC && event.data0!=next) event.data1=0;
+                        event.data0=next;
                         if(event.data0 == MIDI_CTRL_CC_GLIDE) event.data1 = seq_utils_clamp(event.data1, 0, GLIDE_MAX);
                         if(single) {
                             sedits.cci_hint_controller = event.data0;
@@ -1340,6 +1344,7 @@ static const char *step_edit_cci_name(int controller) {
         "Arp enable", "Arp type", "Arp speed", "Arp gate time",
         "Euclidean density", "Euclidean rotation"
     };
+    if(controller == MIDI_CTRL_CC_MAGIC) return "Magic (0=off)";
     if(controller == MIDI_CTRL_CC_GLIDE) return "Glide Duration";
     if(controller == MIDI_CTRL_CC_GLIDE_CURVE) return "Glide Curve";
     if(controller < MIDI_CTRL_CC_STEP_LENGTH || controller > MIDI_CTRL_CC_EUCLIDEAN_ROTATION)
@@ -1380,6 +1385,9 @@ static void step_edit_cci_value_title(char *title, int controller, int raw) {
     int decoded = midi_ctrl_internal_cc_to_value(controller, raw, SEQ_NUM_STEPS);
     const char *label = "Value";
     switch(controller) {
+        case MIDI_CTRL_CC_MAGIC:
+            snprintf(title,GFX_LABEL_LEN,"CCi 36: Magic %s",raw ? "Trigger" : "Off");
+            return;
         case MIDI_CTRL_CC_GLIDE_CURVE:
             snprintf(title, GFX_LABEL_LEN, "CCi 35: Curve %d %s", raw,
                 raw == 64 ? "Linear" : raw < 64 ? "Slow Start" : "Fast Start");
@@ -1859,7 +1867,7 @@ void step_edit_update_display(void) {
                 gui_set_status_text_part(3, xpos, 4, tempstr);
                 break;
             case SONG_EVENT_INTERNAL_CC:
-                gui_set_status_text_part(1, xpos, 4, "CCi");
+                gui_set_status_text_part(1, xpos, 4, event.data0==MIDI_CTRL_CC_MAGIC ? "Mgc" : "CCi");
                 sprintf(tempstr, "%-3d", event.data0);
                 gui_set_status_text_part(2, xpos, 4, tempstr);
                 sprintf(tempstr, "%-3d", event.data1);

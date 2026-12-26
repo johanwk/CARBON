@@ -22,6 +22,7 @@
  */
 #include "cvproc.h"
 #include "seq/glide.h"
+#include "seq/voice_leading.h"
 #include "midi/midi_clock.h"
 #include "config.h"
 #include "analog_out.h"
@@ -64,6 +65,8 @@ struct cvproc_state {
     // poly state
     uint8_t poly_num_voices[CVPROC_NUM_PAIRS];  // number of voices in each group
     int8_t poly_voice_alloc[CVPROC_NUM_PAIRS][CVPROC_POLY_VOICE_COUNT];  // voice alloc
+    uint8_t voice_id[4], sustained[4];
+    uint32_t voice_order[4], next_order;
     // output state
     int8_t out_note[CVPROC_NUM_OUTPUTS];  // the current note at the output
     int16_t out_bend[CVPROC_NUM_OUTPUTS];  // the current bend value (DAC offset)
@@ -122,6 +125,73 @@ void cvproc_init(void) {
     cvproc_set_bend_range(2);  // default
 }
 
+struct cv_attack {
+    uint16_t ms;
+    uint8_t note, curve, id;
+};
+struct cv_batch {
+    struct cv_attack attack[4];
+    int count;
+};
+
+static int cvproc_semitone_size(int out) {
+    return cvstate.cvcal[out] + (cvstate.output_scaling[out] == CVPROC_CV_SCALING_1P2VOCT ?
+        CVPROC_CVCAL_SEMI_SIZE_1P2VOCT : CVPROC_CVCAL_SEMI_SIZE_1VOCT);
+}
+
+// Convert a Q16 DAC difference to 1/64 semitones using the calibrated Q4 slope.
+static int cvproc_distance(int out, int32_t delta) {
+    int divisor = 64 * cvproc_semitone_size(out);
+    return (delta + (delta < 0 ? -divisor/2 : divisor/2)) / divisor;
+}
+
+static int cvproc_target(int out, int note) {
+    int value = cvstate.cvproc_scale[out][note] + cvstate.out_bend[out];
+    return value < 0 ? 0 : value > 4095 ? 4095 : value;
+}
+
+static void cvproc_flush(int pair, struct cv_batch *batch) {
+    int base=cvstate.out_offset[pair], free_count=0, glide=0;
+    struct voice_costs costs={0};
+    uint8_t slots[4];
+    for(int slot=0;slot<cvstate.poly_num_voices[pair];slot++) {
+        int out=base+slot;
+        if(out==cvproc_reserved || cvstate.poly_voice_alloc[pair][slot]>=0 || cvstate.sustained[out]) continue;
+        slots[free_count++]=slot;
+        costs.available |= 1u<<slot;
+    }
+    // No stealing. If oversubscribed, admit the earliest attacks as before.
+    int count=batch->count < free_count ? batch->count : free_count;
+    batch->count=0;
+    for(int i=0;i<count;i++) glide |= batch->attack[i].ms;
+    if(glide) {
+        for(int j=0;j<free_count;j++) {
+            int slot=slots[j], out=base+slot;
+            if(!cvstate.ramp[out].valid) continue;
+            costs.history |= 1u<<slot;
+            int32_t current=cvstate.ramp[out].current;
+            costs.position[slot]=cvproc_distance(out,current-(2048+cvstate.cvoffset[out])*65536);
+            for(int i=0;i<count;i++) {
+                costs.pitch[i]=batch->attack[i].note;
+                int32_t target=cvproc_target(out,costs.pitch[i])*65536;
+                costs.distance[i][slot]=cvproc_distance(out,target-current);
+            }
+        }
+        voice_lead(&costs,count,slots);
+    }
+    for(int i=0;i<count;i++) {
+        struct cv_attack a=batch->attack[i];
+        int slot=slots[i], out=base+slot;
+        cvstate.poly_voice_alloc[pair][slot]=a.note;
+        cvstate.voice_id[out]=a.id;
+        cvstate.voice_order[out]=cvstate.next_order++;
+        cvstate.attack_ms=a.ms;
+        cvstate.attack_curve=a.curve;
+        cvproc_set_note(out,a.note,CVPROC_GATE_ON);
+    }
+    cvstate.attack_ms=0;
+}
+
 // run the timer task
 void cvproc_timer_task(void) {
     struct midi_msg msg;
@@ -143,10 +213,15 @@ void cvproc_timer_task(void) {
     }
     // CV/gate
     if(midi_stream_data_available(MIDI_PORT_CV_OUT)) {
+        // Only groups A and B can be polyphonic. Unrelated groups do not
+        // split a chord; a release, bend, pedal or stop on this group does.
+        struct cv_batch pending[2]={0};
         while(midi_stream_data_available(MIDI_PORT_CV_OUT)) {
             midi_stream_receive_msg(MIDI_PORT_CV_OUT, &msg);
             pair = msg.status & 0x0f;  // channel is which pair to use
-            if(pair >= CVPROC_NUM_PAIRS) continue;
+            if(pair >= CVPROC_NUM_PAIRS || !cvstate.poly_num_voices[pair]) continue;
+            if(pair<2 && pending[pair].count && (msg.status & 0xf0)!=MIDI_NOTE_ON)
+                cvproc_flush(pair,&pending[pair]);
             if(msg.len == 0 && (msg.status & 0xf0) == 0x60) {
                 for(int n = 0; n < cvstate.poly_num_voices[pair]; n++)
                     cvstate.ramp[cvstate.out_offset[pair] + n].duration = 0;
@@ -182,86 +257,20 @@ void cvproc_timer_task(void) {
                 cvproc_gate(cvstate.out_offset[pair], CVPROC_GATE_OFF);
                 continue;
             }
-            // Initial glide scope is monophonic pitch outputs only.
-            if(cvstate.poly_num_voices[pair] != 1 || cvstate.pair_mode[pair] != CVPROC_MODE_NOTE)
-                cvstate.attack_ms = 0;
-            switch(cvstate.pairs) {
-                case CVPROC_PAIRS_ABCD:
-                    switch(pair) {
-                        case 0:  // A mono
-                        case 1:  // B mono
-                        case 2:  // C mono
-                        case 3:  // D mono
-                            // note / velocity
-                            if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE ||
-                                    cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                                cvproc_mono_handler(pair, &msg);
-                            }
-                            // CC
-                            else {
-                                cvproc_cc_handler(pair, &msg);
-                            }
-                            break;
-                    }
-                    break;
-                case CVPROC_PAIRS_AABC:
-                    switch(pair) {
-                        case 0:  // A poly
-                            // note / velocity
-                            if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE ||
-                                    cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                                cvproc_poly_handler(pair, &msg);
-                            }
-                            // CC
-                            else {
-                                cvproc_cc_handler(pair, &msg);                            
-                            }
-                            break;
-                        case 1:  // B mono
-                        case 2:  // C mono
-                            // note / velocity
-                            if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE ||
-                                    cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                                cvproc_mono_handler(pair, &msg);
-                            }
-                            // CC
-                            else {
-                                cvproc_cc_handler(pair, &msg);                            
-                            }
-                    }
-                    break;
-                case CVPROC_PAIRS_AABB:
-                    switch(pair) {
-                        case 0:  // A poly
-                        case 1:  // B poly
-                            // note / velocity
-                            if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE ||
-                                    cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                                cvproc_poly_handler(pair, &msg);
-                            }
-                            // CC
-                            else {
-                                cvproc_cc_handler(pair, &msg);                            
-                            }
-                            break;
-                    }
-                    break;
-                case CVPROC_PAIRS_AAAA:
-                    if(pair != 0) {
-                        break;
-                    }
-                    // note / velocity
-                    if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE ||
-                            cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                        cvproc_poly_handler(0, &msg);
-                    }
-                    // CC
-                    else {
-                        cvproc_cc_handler(pair, &msg);                    
-                    }
-                    break;
+            if(cvstate.pair_mode[pair] != CVPROC_MODE_NOTE) cvstate.attack_ms=0;
+            if(pair<2 && cvstate.poly_num_voices[pair]>1 && cvstate.pair_mode[pair]==CVPROC_MODE_NOTE &&
+                    (msg.status & 0xf0)==MIDI_NOTE_ON) {
+                struct cv_batch *batch=&pending[pair];
+                if(batch->count<cvstate.poly_num_voices[pair] && msg.data0>=0 && msg.data0<128)
+                    batch->attack[batch->count++]=(struct cv_attack){cvstate.attack_ms,
+                        msg.data0,cvstate.attack_curve,msg.cv_id};
+                continue;
             }
+            if(cvstate.pair_mode[pair]>=0) cvproc_cc_handler(pair,&msg);
+            else if(cvstate.poly_num_voices[pair]==1) cvproc_mono_handler(pair,&msg);
+            else cvproc_poly_handler(pair,&msg);
         }
+        for(pair=0;pair<2;pair++) if(pending[pair].count) cvproc_flush(pair,&pending[pair]);
     }
 }
 
@@ -271,35 +280,16 @@ void cvproc_set_pairs(int pairs) {
         log_error("csp - pairs invalid: %d", pairs);
         return;
     }
-    // set all these even for mono voices because CC uses them
-    cvstate.poly_num_voices[0] = 1;
-    cvstate.poly_num_voices[1] = 1;
-    cvstate.poly_num_voices[2] = 1;
-    cvstate.poly_num_voices[3] = 1;
+    static const uint8_t widths[4][4] = {
+        [CVPROC_PAIRS_ABCD]={1,1,1,1}, [CVPROC_PAIRS_AABC]={2,1,1,0},
+        [CVPROC_PAIRS_AABB]={2,2,0,0}, [CVPROC_PAIRS_AAAA]={4,0,0,0}
+    };
     cvstate.pairs = pairs;
-    switch(cvstate.pairs) {
-        case CVPROC_PAIRS_ABCD:
-            cvstate.out_offset[0] = 0;
-            cvstate.out_offset[1] = 1;
-            cvstate.out_offset[2] = 2;
-            cvstate.out_offset[3] = 3;
-            break;
-        case CVPROC_PAIRS_AABC:
-            cvstate.poly_num_voices[0] = 2;  // AA has 2 poly voices
-            cvstate.out_offset[0] = 0;
-            cvstate.out_offset[1] = 2;
-            cvstate.out_offset[2] = 3;
-            cvstate.out_offset[0] = 0;
-            cvstate.out_offset[1] = 2;
-            break;
-        case CVPROC_PAIRS_AABB:
-            cvstate.poly_num_voices[0] = 2;  // AA has 2 poly voices
-            cvstate.poly_num_voices[1] = 2;  // BB has 2 poly voices
-            break;
-        case CVPROC_PAIRS_AAAA:
-            cvstate.poly_num_voices[0] = 4;  // AAAA has 4 poly voices
-            cvstate.out_offset[0] = 0;
-            break;
+    int base=0;
+    for(int i=0;i<CVPROC_NUM_PAIRS;i++) {
+        cvstate.poly_num_voices[i]=widths[pairs][i];
+        cvstate.out_offset[i]=base;
+        base+=widths[pairs][i];
     }
     // turn off all outputs and clear state
     cvproc_reset_state();
@@ -508,80 +498,43 @@ void cvproc_poly_handler(int pair, struct midi_msg *msg) {
 
     switch(msg->status & 0xf0) {
         case MIDI_NOTE_OFF:
-            // remove the note from the voice alloc
-            for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                if(cvstate.poly_voice_alloc[pair][i] == msg->data0) {
-                    cvstate.poly_voice_alloc[pair][i] = -1;  // free slot
-                    // turn off note
-                    if(cvstate.damper[pair] == 0) {
-                        // note
-                        if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE) {        
-                            cvproc_set_note(cvstate.out_offset[pair] + i, 
-                                msg->data0, CVPROC_GATE_OFF);
-                        }
-                        // velo
-                        else if(cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                            cvproc_set_velo(cvstate.out_offset[pair] + i, 
-                                msg->data1, CVPROC_GATE_OFF);
-                        }
-                    }
-                }
+            // Tagged attacks have exact ownership. Untagged MIDI uses FIFO.
+            slot=-1;
+            for(i=0;i<cvstate.poly_num_voices[pair];i++) {
+                int out=cvstate.out_offset[pair]+i;
+                if(cvstate.poly_voice_alloc[pair][i]!=msg->data0 || cvstate.voice_id[out]!=msg->cv_id) continue;
+                if(slot<0 || (int32_t)(cvstate.voice_order[out]-cvstate.voice_order[cvstate.out_offset[pair]+slot])<0)
+                    slot=i;
+            }
+            if(slot>=0) {
+                int out=cvstate.out_offset[pair]+slot;
+                cvstate.poly_voice_alloc[pair][slot]=-1;
+                cvstate.sustained[out]=cvstate.damper[pair];
+                if(!cvstate.sustained[out]) cvproc_gate(out,CVPROC_GATE_OFF);
             }
             break;
         case MIDI_NOTE_ON:
-            slot = -1;
-            // find a free voice slot
-            for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                if(cvstate.poly_voice_alloc[pair][i] == -1) {
-                    slot = i;
-                    break;
-                }
-            }
-            // no mode voice slots
-            if(slot == -1) {
-                return;
-            }
-            // allocate and turn on the note
-            cvstate.poly_voice_alloc[pair][slot] = msg->data0;
-            // note
-            if(cvstate.pair_mode[pair] == CVPROC_MODE_NOTE) {        
-                cvproc_set_note(cvstate.out_offset[pair] + slot, 
-                    msg->data0, CVPROC_GATE_ON);
-            }
-            // velo
-            if(cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                cvproc_set_velo(cvstate.out_offset[pair] + slot, 
-                    msg->data1, CVPROC_GATE_ON);            
+            // Pitch attacks were batched in cvproc_timer_task. Velocity is first-free.
+            for(i=0;i<cvstate.poly_num_voices[pair];i++) {
+                int out=cvstate.out_offset[pair]+i;
+                if(cvstate.poly_voice_alloc[pair][i]>=0 || cvstate.sustained[out] || out==cvproc_reserved) continue;
+                cvstate.poly_voice_alloc[pair][i]=msg->data0;
+                cvstate.voice_id[out]=msg->cv_id;
+                cvstate.voice_order[out]=cvstate.next_order++;
+                cvproc_set_velo(out,msg->data1,CVPROC_GATE_ON);
+                break;
             }
             break;
         case MIDI_CONTROL_CHANGE:
             // damper pedal
             if(msg->data0 == MIDI_CONTROLLER_DAMPER) {
-                // down
-                if(msg->data1 == 0x7f) {
-                    cvstate.damper[pair] = 1;
-                }
-                // up
-                else if(msg->data1 == 0) {
-                    cvstate.damper[pair] = 0;
-                    // should we release all notes
-                    for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                        if(cvstate.poly_voice_alloc[pair][i] != -1) {
-                            return;
-                        }
-                    }
-                    for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                        // kill output
-                        // note
-                        if(cvstate.pair_mode[pair] + i == CVPROC_MODE_NOTE) {        
-                            cvproc_set_note(cvstate.out_offset[pair] + i, 
-                                cvstate.out_note[pair + i], CVPROC_GATE_OFF);
-                        }
-                        // velo
-                        else if(cvstate.pair_mode[pair] == CVPROC_MODE_VELO) {
-                            cvproc_set_velo(cvstate.out_offset[pair] + i,
-                                msg->data1, CVPROC_GATE_OFF);
-                        }
+                cvstate.damper[pair]=msg->data1>=64;
+                if(!cvstate.damper[pair]) {
+                    for(i=0;i<cvstate.poly_num_voices[pair];i++) {
+                        int out=cvstate.out_offset[pair]+i;
+                        if(!cvstate.sustained[out]) continue;
+                        cvstate.sustained[out]=0;
+                        cvproc_gate(out,CVPROC_GATE_OFF);
                     }
                 }
             }
@@ -644,7 +597,10 @@ void cvproc_reset_state(void) {
     }
     
     // No previous musical pitch after reset: first attack must snap.
-    for(i = 0; i < CVPROC_NUM_OUTPUTS; i++) cvstate.ramp[i].valid = 0;
+    for(i = 0; i < CVPROC_NUM_OUTPUTS; i++) {
+        cvstate.ramp[i].valid = 0;
+        cvstate.sustained[i] = 0;
+    }
     // clear mono state
     for(i = 0; i < CVPROC_NUM_PAIRS; i ++) {
         for(j = 0; j < CVPROC_MONO_DEPTH; j ++) {
@@ -670,71 +626,18 @@ void cvproc_reset_state(void) {
 void cvproc_reset_pair(int pair) {
     int i;
     cvstate.attack_ms = 0;
-    for(i = 0; i < cvstate.poly_num_voices[pair]; i++) {
-        cvstate.ramp[cvstate.out_offset[pair] + i].duration = 0;
-        cvstate.ramp[cvstate.out_offset[pair] + i].valid = 0;
-    }
-    switch(cvstate.pairs) {
-        case CVPROC_PAIRS_ABCD:
-            cvstate.damper[cvstate.out_offset[pair]] = 0;
-            for(i = 0; i < CVPROC_MONO_DEPTH; i ++) {
-                cvstate.mono_voice_prio[pair][i] = -1;
-            }
-            cvstate.mono_voice_pos[pair] = 0;
-            cvproc_set_note(cvstate.out_offset[pair], 
-                CVPROC_DEFAULT_NOTE, CVPROC_GATE_OFF);
-            cvproc_set_bend(pair, 0);
-            break;
-        case CVPROC_PAIRS_AABC:
-            switch(pair) {
-                case 0:  // A poly
-                    cvstate.damper[cvstate.out_offset[pair]] = 0;
-                    for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                        cvstate.poly_voice_alloc[pair][i] = -1;
-                        cvproc_set_note(cvstate.out_offset[pair] + i, 
-                            CVPROC_DEFAULT_NOTE, CVPROC_GATE_OFF);
-                        cvproc_set_bend(cvstate.out_offset[pair] + i, 0);
-                    }
-                    break;
-                case 1:  // B mono
-                case 2:  // C mono
-                    cvstate.damper[cvstate.out_offset[pair]] = 0;
-                    for(i = 0; i < CVPROC_MONO_DEPTH; i ++) {
-                        cvstate.mono_voice_prio[pair][i] = -1;
-                    }
-                    cvstate.mono_voice_pos[pair] = 0;
-                    cvproc_set_note(cvstate.out_offset[pair], 
-                        CVPROC_DEFAULT_NOTE, CVPROC_GATE_OFF);
-                    cvproc_set_bend(pair, 0);
-                    break;
-            }
-            break;
-        case CVPROC_PAIRS_AABB:
-            switch(pair) {
-                case 0:  // A poly
-                case 1:  // B poly
-                    cvstate.damper[cvstate.out_offset[pair]] = 0;
-                    for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                        cvstate.poly_voice_alloc[pair][i] = -1;
-                        cvproc_set_note(cvstate.out_offset[pair] + i, 
-                            CVPROC_DEFAULT_NOTE, CVPROC_GATE_OFF);
-                        cvproc_set_bend(cvstate.out_offset[pair] + i, 0);
-                    }
-                    break;
-            }
-            break;
-        case CVPROC_PAIRS_AAAA:
-            if(pair != 0) {
-                break;
-            }
-            cvstate.damper[cvstate.out_offset[pair]] = 0;
-            for(i = 0; i < cvstate.poly_num_voices[pair]; i ++) {
-                cvstate.poly_voice_alloc[pair][i] = -1;
-                cvproc_set_note(cvstate.out_offset[pair] + i, 
-                    CVPROC_DEFAULT_NOTE, CVPROC_GATE_OFF);
-                cvproc_set_bend(cvstate.out_offset[pair] + i, 0);
-            }
-            break;
+    cvstate.damper[pair]=0;
+    cvstate.drum_note[pair]=-1;
+    cvstate.mono_voice_pos[pair]=0;
+    for(i=0;i<CVPROC_MONO_DEPTH;i++) cvstate.mono_voice_prio[pair][i]=-1;
+    for(i=0;i<cvstate.poly_num_voices[pair];i++) {
+        int out=cvstate.out_offset[pair]+i;
+        cvstate.poly_voice_alloc[pair][i]=-1;
+        cvstate.sustained[out]=0;
+        cvstate.ramp[out].duration=0;
+        cvstate.out_bend[out]=0;
+        cvproc_set_note(out,CVPROC_DEFAULT_NOTE,CVPROC_GATE_OFF);
+        cvstate.ramp[out].valid=0;
     }
 }
 
@@ -750,10 +653,7 @@ void cvproc_set_note(int out, int note, int gate) {
     }
     // Releases must not snap an unfinished glide back to the note target.
     if(gate == CVPROC_GATE_ON || !cvstate.ramp[out].duration) {
-        int target = cvstate.cvproc_scale[out][note] + cvstate.out_bend[out];
-        if(target < 0) target = 0;
-        if(target > 4095) target = 4095;
-        cvstate.ramp[out].target = target * 65536;
+        cvstate.ramp[out].target = cvproc_target(out,note) * 65536;
         cvstate.ramp[out].start = cvstate.ramp[out].current;
         cvstate.ramp[out].elapsed = 0;
         cvstate.ramp[out].curve = cvstate.attack_curve;
@@ -830,16 +730,7 @@ void cvproc_build_scale(int out) {
     int step_size;
     int val;  // temp value (value is 16x greater for better resolution)
 
-    // choose the correct note spacing
-    switch(cvstate.output_scaling[out]) {
-        case CVPROC_CV_SCALING_1P2VOCT:
-            step_size = cvstate.cvcal[out] + CVPROC_CVCAL_SEMI_SIZE_1P2VOCT;
-            break;
-        case CVPROC_CV_SCALING_1VOCT:
-        default:
-            step_size = cvstate.cvcal[out] + CVPROC_CVCAL_SEMI_SIZE_1VOCT;
-            break;
-    }
+    step_size = cvproc_semitone_size(out);
     
     // go from middle C up
     val = 0x800 << 4;
@@ -871,6 +762,7 @@ void cvproc_build_scale(int out) {
 }
 
 
+static int cvproc_pair_of(int out);
 void cvproc_set_reserved_out(int out) {
     int old = cvproc_reserved;
     cvproc_reserved = out >= 0 && out < CVPROC_NUM_OUTPUTS ? out : -1;
@@ -879,7 +771,11 @@ void cvproc_set_reserved_out(int out) {
         cvproc_gate_state[old] = 0;
     }
     if(cvproc_reserved >= 0) {
+        int pair=cvproc_pair_of(cvproc_reserved);
+        cvstate.poly_voice_alloc[pair][cvproc_reserved-cvstate.out_offset[pair]]=-1;
+        cvstate.sustained[cvproc_reserved]=0;
         cvstate.ramp[cvproc_reserved].duration = 0;
+        cvstate.ramp[cvproc_reserved].valid = 0;
         analog_out_set_gate(cvproc_reserved, CVPROC_GATE_OFF);
     }
 }

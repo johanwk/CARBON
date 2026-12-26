@@ -90,6 +90,8 @@ int seq_engine_record_preview(int track, uint8_t *pitch, uint8_t *step,
 
 // effective runtime parameters (including transient internal CC automation)
 int seq_engine_get_effective_motion_start(int track);
+// Elapsed ticks within the current step (the engine advances step_pos ahead).
+int seq_engine_step_elapsed(int track);
 int seq_engine_get_effective_motion_length(int track);
 int seq_engine_get_effective_pattern_type(int track);
 int seq_engine_get_effective_euclidean_density(int track);

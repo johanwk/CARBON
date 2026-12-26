@@ -276,6 +276,10 @@ void song_set_scene_sync(int mode);
 // get the magic range
 int song_get_magic_range(void);
 
+// 0 = automatic CV group width, 1..SEQ_TRACK_POLY = fixed note count
+int song_get_magic_notes(void);
+void song_set_magic_notes(int count);
+
 // set the magic range
 void song_set_magic_range(int range);
 

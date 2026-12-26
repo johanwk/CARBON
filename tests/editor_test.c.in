@@ -114,7 +114,10 @@ static void test_glide_editor(void) {
     }
     assert(midi_ctrl_internal_cc_to_value(35,128,64)==-1);
     assert(midi_ctrl_internal_cc_to_value(35,-1,64)==-1);
-    step_edit_adjust_note(1,0); assert(events[0].data0==35);
+    step_edit_adjust_note(1,0); assert(events[0].data0==36 && events[0].data1==0);
+    step_edit_adjust_velocity(1,0);assert(!strcmp(rows[0],"CCi 36: Magic Trigger"));
+    step_edit_adjust_note(-1,0);assert(events[0].data0==35);
+    events[0].data1=127;
     step_edit_adjust_note(-1,0); assert(events[0].data0==34 && events[0].data1==8);
     assert(!count);
     setup(); events[0]=(struct track_event){.type=SONG_EVENT_INVERSION};

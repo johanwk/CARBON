@@ -46,6 +46,7 @@
 // Internal only; direct duration choices, 0 Off, 1..8 note lengths.
 #define MIDI_CTRL_CC_GLIDE 34
 #define MIDI_CTRL_CC_GLIDE_CURVE 35
+#define MIDI_CTRL_CC_MAGIC 36  // internal trigger, not a latched override
 #define MIDI_CTRL_CC_RUN_STOP 80
 
 // init the MIDI control module

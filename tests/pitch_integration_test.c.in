@@ -456,6 +456,19 @@ static void test_glide_curve_control(void) {
     test_pitch_preview();
     test_drum_pitch_lock();
     test_arp_glide();
+    // Two equal pitches, different gate lengths. The second attack releases
+    // first and must carry its own output identity, not the oldest pitch's.
+    {
+        init(); test_cv_route=1;
+        struct seq_engine_step_visit chord={.slots=7};
+        chord.events[0]=(struct track_event){.type=SONG_EVENT_GLIDE,.data0=4,.data1=64};
+        chord.events[1]=(struct track_event){.type=SONG_EVENT_NOTE,.data0=60,.data1=100,.length=24};
+        chord.events[2]=(struct track_event){.type=SONG_EVENT_NOTE,.data0=60,.data1=100,.length=6};
+        seq_engine_track_play_step(0,0,&chord);
+        assert(wires==2 && wire[0].cv_id && wire[1].cv_id && wire[0].cv_id!=wire[1].cv_id);
+        for(int tick=0;tick<24;tick++) seq_engine_track_manage_notes(0);
+        assert(wires==4 && wire[2].cv_id==wire[1].cv_id && wire[3].cv_id==wire[0].cv_id);
+    }
     init(); sestate.bias_track_map[0]=1; sestate.bias_track_map[2]=1;
     assert(sestate.glide_curve[0]==64);
     seq_engine_apply_internal_cc(1,35,24);

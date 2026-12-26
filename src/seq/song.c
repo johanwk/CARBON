@@ -142,14 +142,15 @@ struct song_data {
     // CARBON version 1.31: seven reserved bytes, no older offsets move.
     int8_t root;
     int8_t scene_root[SEQ_NUM_SCENES];
+    uint8_t magic_notes;  // tagged count in previously unused padding
 
     // dummy padding - to make it an even number of 4096 byte sectors in the flash
     // - be VERY careful that this is correct or other RAM could be overwritten
 #ifdef SONG_NOTES_PER_SCENE
-    uint8_t dummy0[1024];
+    uint8_t dummy0[1023];
     uint8_t dummy1[329 - 7];
 #else
-    uint8_t dummy0[1024];
+    uint8_t dummy0[1023];
     uint8_t dummy1[1024];
     uint8_t dummy2[1024];
     uint8_t dummy3[1024];
@@ -323,6 +324,7 @@ void song_clear(void) {
     song_set_scene_sync(SONG_SCENE_SYNC_BEAT);  // default to previous behaviour
     song_set_magic_range(12);  // +/- 1 octave
     song_set_magic_chance(100);  // 100% chance
+    song_set_magic_notes(0);  // Auto: one note unless routed to polyphonic pitch CV
 
     // song list
     for(i = 0; i < SEQ_SONG_LIST_ENTRIES; i ++) {
@@ -415,7 +417,8 @@ static int song_event_valid(const struct track_event *e) {
         case SONG_EVENT_NULL: case SONG_EVENT_PRE: case SONG_EVENT_NON_PRE: return 1;
         case SONG_EVENT_INTERNAL_CC:
             return (e->data0 >= 16 && e->data0 <= 29 && e->data1 <= 127) ||
-                (e->data0 == 34 && e->data1 <= 8) || (e->data0 == 35 && e->data1 <= 127);
+                (e->data0 == 34 && e->data1 <= 8) ||
+                ((e->data0 == 35 || e->data0 == 36) && e->data1 <= 127);
         case SONG_EVENT_GLIDE: return e->data0 <= 8 && e->data1 <= 127;
         case SONG_EVENT_SCENE: return e->data0 <= 63 && e->data1 == 0;
         case SONG_EVENT_PROBABILITY: return e->data0 <= 100;
@@ -945,6 +948,15 @@ void song_set_magic_range(int range) {
     song.magic_range = range;
     // fire event
     state_change_fire1(SCE_SONG_MAGIC_RANGE, song.magic_range);
+}
+
+// Untagged old padding (including 0xff) selects Auto. No layout change.
+int song_get_magic_notes(void) {
+    int count=song.magic_notes-0xa0;
+    return count>=1 && count<=SEQ_TRACK_POLY ? count : 0;
+}
+void song_set_magic_notes(int count) {
+    if(count>=0 && count<=SEQ_TRACK_POLY) song.magic_notes=count ? 0xa0+count : 0;
 }
 
 // get the magic chance

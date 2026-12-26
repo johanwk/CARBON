@@ -352,6 +352,9 @@ static void boot(int screen) {
 static uint32_t scope_time, scope_pos;
 btime time_utils_get_btime(void) {return scope_time;}
 uint32_t midi_clock_get_tick_pos(void) {return scope_pos;}
+int seq_engine_step_elapsed(int t) {return 0;}
+int song_get_magic_notes(void) {return 0;}
+void song_set_magic_notes(int count) {}
 unsigned analog_out_snapshot(int cv[4]) {
     int phase=scope_pos%96;
     cv[0]=1000+36*(phase<48?phase:96-phase);

@@ -633,7 +633,8 @@ program is sent before the scene's first notes; CV outputs do not send it.
 CCi changes a setting of the tracks that use *this* track as Bias Track,
 without sending anything to MIDI or CV. The value holds until another CCi
 changes it, and clears on song load, scene change and transport reset. It
-never changes the saved settings of the target track.
+never changes the saved settings of the target track. *Exception: CCi 36
+is a trigger that rewrites actual step events*, not a temporary override.
 
 | CCi | Changes         | CCi | Changes             |
 |-----+-----------------+-----+---------------------|
@@ -644,7 +645,7 @@ never changes the saved settings of the target track.
 |  20 | Motion length   |  29 | Euclidean rotation  |
 |  21 | Direction       |  34 | Glide duration      |
 |  22 | Gate time       |  35 | Glide curve         |
-|  23 | Pattern type    |     |                     |
+|  23 | Pattern type    |  36 | Magic trigger (Mgc) |
 |  24 | Arp enable      |     |                     |
 
 Selecting a CCi number briefly shows its name; turning its value shows the
@@ -706,17 +707,54 @@ note. Transpose sets the glide time (Off, 1/128 to 1/1, independent of step
 length); Length/Value sets the curve (64 linear, lower = slow start, higher
 = fast start). A later Gli on the step changes glide for slots after it.
 
-- On CV, glide is a real pitch ramp with the chosen curve (mono pitch CV
-  only).
+- On CV, use Note mode. ABCD gives independent mono ramps. AAAA gives four
+  voices, AABB two independent pairs, and AABC a pair and two mono outputs.
+  Put Gli before the chord. The allocator moves available pitches as little
+  as possible without changing octaves. A new voice starts directly on pitch.
+  Leave enough gate space for the previous notes to release; held and
+  sustained notes keep their outputs. Velocity and CC outputs do not glide.
 - On MIDI, CARBON sends portamento time (CC5) and portamento on (CC65)
   before the note; how it sounds depends on the synth, and the curve is
   ignored. Glide Off sends CC65 = 0.
 - For a track-wide glide, use CCi 34 (time) and 35 (curve) from a Bias
   source. To glide an arpeggio, use these CCi from another track; Gli on
   the arp's own input step is ignored.
-- Use monophonic lines and give each gliding track its own destination.
+- Give each gliding track its own destination where possible.
   When tracks share a MIDI channel or CV output, the lower-numbered track
   controls glide.
+
+*** CCi 36: Magic trigger (Mgc)
+
+Set Track 1's Bias Track to 3. On Track 3 put CCi 36 on one enabled step
+and turn its value from 0 (off) to 1 (any nonzero value triggers). Each
+eligible visit, even with the same value, requests one Magic pass over the
+active range of each track using 3 as Bias, excluding 3 itself. Selection
+is irrelevant. Use 5% Magic Chance and a narrow Magic Range for slow
+mutation. Put Prb before Mgc to skip entire passes. To freeze, set Mgc to
+0; muting a Bias source does not disable its control events.
+
+*Take a snapshot first.* Like panel Magic, this replaces step data, including
+other control events, in the working song. Steps are shared between scenes.
+Changes accumulate and are saved if you save the song. Automatic passes do
+not capture Undo. Recording/arming and song I/O inhibit mutation. Playback
+already scheduled on the trigger tick is unaffected. The engine processes
+one candidate step per millisecond across all targets; repeated requests
+for a busy target coalesce. Stop, reset and scene changes cancel remaining
+work, not changes already made.
+
+*** Magic Notes
+
+Under Tonality, after Magic Chance, set *Magic Notes* for the song. Auto
+uses the widest pitch CV group assigned to each selected VOICE track:
+four notes for AAAA, two for a paired group, otherwise one. Choose 1–6
+for a fixed count, including on MIDI tracks. DRUM stays at one. Magic
+Chance selects whole steps, not individual notes. Magic draws distinct
+pitches within Magic Range; a narrow range limits the count. Subsequent
+scale processing may merge pitches.
+
+Magic replaces the step's contents. When requesting 2–5 notes it keeps a
+Gli in slot 1 ahead of the new notes. Six notes use all six slots. Save
+the song to retain the setting.
 
 * Track and scene settings
 

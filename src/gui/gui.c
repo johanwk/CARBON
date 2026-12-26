@@ -1139,7 +1139,10 @@ static uint8_t gui_trk_cell(int scene,int track,int step,int slot,char out[5]) {
         // Track view: non-note slots get a short type name.
         switch(first.type) {
             case SONG_EVENT_CC: snprintf(name,4,"c%02d",first.data0%100);break;
-            case SONG_EVENT_INTERNAL_CC: snprintf(name,4,"i%02d",first.data0%100);break;
+            case SONG_EVENT_INTERNAL_CC:
+                if(first.data0==MIDI_CTRL_CC_MAGIC) strcpy(name,"Mgc");
+                else snprintf(name,4,"i%02d",first.data0%100);
+                break;
             case SONG_EVENT_PROGCHG: snprintf(name,4,"p%02d",first.data0%100);break;
             case SONG_EVENT_PROBABILITY: snprintf(name,4,"%%%02d",first.data0%100);break;
             case SONG_EVENT_EUCLIDEAN: strcpy(name,"Euc");break;
@@ -1604,12 +1607,12 @@ struct scope_column { uint16_t out[4]; };
 static struct {
     struct scope_column history[SCOPE_W];
     uint32_t period, tick, origin, refreshed;
-    int cursor, repaint;
+    int cursor, repaint, reference;
     uint8_t lengths[SEQ_NUM_TRACKS];
 } scope;
 
-static uint32_t scope_period(int *changed) {
-    int scene=seq_engine_get_current_scene(), longest=0;
+static uint32_t scope_period(int *changed,int selected) {
+    int scene=seq_engine_get_current_scene(), longest=0, reference=-1;
     for(int t=0;t<SEQ_NUM_TRACKS;t++) {
         int steps=seq_engine_get_effective_motion_length(t);
         if(scope.lengths[t]!=steps) *changed=1;
@@ -1621,9 +1624,25 @@ static uint32_t scope_period(int *changed) {
         int div=seq_utils_step_len_to_bar_divisions(rate);
         // Round the whole cycle, not individual fractional bar divisions.
         int ticks=div ? (steps*4*MIDI_CLOCK_PPQ+div/2)/div : steps*seq_utils_step_len_to_ticks(rate);
-        if(ticks>longest) longest=ticks;
+        if(ticks>longest || (ticks>0 && ticks==longest && t==selected)) {
+            longest=ticks;
+            reference=t;
+        }
     }
+    if(scope.reference!=reference) *changed=1;
+    scope.reference=reference;
     return longest ? longest : 4*MIDI_CLOCK_PPQ;
+}
+
+// The transport can be started in the middle of a motion window. Align the
+// shared time axis to the playing step, never to a stationary edit cursor.
+static uint32_t scope_phase(uint32_t tick) {
+    int t=scope.reference;
+    if(t<0 || !scope.lengths[t]) return tick%scope.period;
+    int offset=(gstate.active_step[t]-seq_engine_get_effective_motion_start(t)) & (SEQ_NUM_STEPS-1);
+    if(offset>=scope.lengths[t]) return tick%scope.period;
+    uint32_t phase=offset*scope.period/scope.lengths[t]+seq_engine_step_elapsed(t);
+    return phase<scope.period ? phase : scope.period-1;
 }
 
 // Add light per RGB component (saturating). High gates use the dial's A-D
@@ -1721,22 +1740,22 @@ static int gui_draw_scope(int full,int track,int edit_step) {
         dirty=1;
     }
     uint32_t tick=running ? midi_clock_get_tick_pos() : scope.tick;
-    if(full || tick<scope.tick) scope.origin=0;
-    // Latch length edits on the OLD sweep boundary, even if another track
-    // still sets the longest period. Anchor a new period at that boundary.
-    if(full || tick<scope.tick || tick-scope.origin>=scope.period) {
+    int align=full || tick<scope.tick || (running && scope.cursor<0);
+    // Latch edits at the old sweep boundary. Unsigned subtraction also covers
+    // starting on step N at transport tick zero, before a full loop has elapsed.
+    if(align || tick-scope.origin>=scope.period) {
         int changed=0;
-        uint32_t period=scope_period(&changed);
-        if(!full) scope.origin+=(tick-scope.origin)/scope.period*scope.period;
-        if(full || changed || period!=scope.period) {
+        uint32_t period=scope_period(&changed,track);
+        if(align || changed || period!=scope.period) {
             scope.period=period;
+            scope.origin=running ? tick-scope_phase(tick) : tick;
             memset(scope.history,0xff,sizeof(scope.history));
             scope.cursor=-1;
             scope.repaint=0;
             scope.tick=tick;
             scope_axes();
             dirty=1;
-        }
+        } else scope.origin+=(tick-scope.origin)/scope.period*scope.period;
     }
     char title[24];
     snprintf(title,sizeof(title),"T%d CV SCOPE %luT",track+1,(unsigned long)scope.period);
