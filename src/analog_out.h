@@ -37,6 +37,7 @@ void analog_out_set_cv(int chan, int val);
 
 // set a gate output - chan: 0-3 = GATE 1-4, state: 0 = off, 1 = on
 void analog_out_set_gate(int chan, int state);
+unsigned analog_out_latched_gates(void);
 
 // set the clock output
 void analog_out_set_clock(int state);

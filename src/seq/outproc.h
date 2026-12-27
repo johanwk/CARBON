@@ -55,6 +55,8 @@ void outproc_deliver_msg(int scene, int track,
 
 // Sequenced attack with captured step-local glide settings.
 void outproc_deliver_glide(int scene, int track, struct midi_msg *msg, int duration, int curve);
+void outproc_deliver_arp(int scene,int track,struct midi_msg *msg,int duration,int curve,int rotate);
+void outproc_check_cv_routes(void);
 
 // stop all notes on a track
 void outproc_stop_all_notes(int track);

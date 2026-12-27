@@ -97,12 +97,122 @@ void cvproc_build_scale(int out);
 static int cvproc_reserved = -1;
 static void cvproc_cv(int out, int val) { if(out != cvproc_reserved) analog_out_set_cv(out, val); }
 static uint8_t cvproc_gate_state[CVPROC_NUM_OUTPUTS];  // display only
+static uint8_t cascade_wait, low_observed, low_ready; // physical jack masks
 static void cvproc_gate(int out, int gate) {
     if(out < 0 || out >= CVPROC_NUM_OUTPUTS || out == cvproc_reserved) return;
+    cascade_wait &= ~(1u<<out);
+    if(gate) {
+        low_observed &= ~(1u<<out);
+        low_ready &= ~(1u<<out);
+    }
     cvproc_gate_state[out] = !!gate;
     analog_out_set_gate(out, gate);
 }
 
+// Only A/B can be polyphonic. owner is track+1. An epoch invalidates
+// queued attacks across a reset; releases still use the saved CV identity.
+static struct {
+    uint8_t owner, next, seen, owned, epoch;
+    uint8_t history[4], count, group_id, source;
+} rotation[2];
+static uint32_t lost_off[SEQ_NUM_TRACKS];
+_Static_assert(CV_IDS_PER_TRACK == 32, "one pending-release word per track");
+int cvproc_rotate_pending(int id) {
+    return id>0 && id<=SEQ_NUM_TRACKS*32 && (lost_off[(id-1)/32] & (1u<<((id-1)%32)));
+}
+void cvproc_rotate_lost_off(int id) {
+    if(id>0 && id<=SEQ_NUM_TRACKS*32) lost_off[(id-1)/32] |= 1u<<((id-1)%32);
+}
+static void rotation_clear(int pair) {
+    if((unsigned)pair>=2) return;
+    for(int i=0;i<cvstate.poly_num_voices[pair];i++) {
+        if(!(rotation[pair].owned & (1u<<i))) continue;
+        int out=cvstate.out_offset[pair]+i;
+        cvstate.poly_voice_alloc[pair][i]=-1;
+        cvstate.sustained[out]=0;
+        cvstate.ramp[out].duration=0;
+        cvproc_gate(out,CVPROC_GATE_OFF);
+    }
+    rotation[pair].count=rotation[pair].group_id=0;
+    rotation[pair].owner=rotation[pair].next=0;
+    rotation[pair].seen=rotation[pair].owned=0;
+    rotation[pair].epoch=(rotation[pair].epoch+1)&7;
+}
+void cvproc_rotate_reset(int track, int phrase) {
+    for(int p=0;p<2;p++) if(rotation[p].owner==track+1) {
+        if(phrase && cvstate.damper[p]) continue;
+        rotation_clear(p);
+    }
+}
+int cvproc_rotate_tag(int pair, int track) {
+    if((unsigned)pair>=2 || cvstate.pair_mode[pair]!=CVPROC_MODE_NOTE) return 0;
+    int n=cvstate.poly_num_voices[pair], base=cvstate.out_offset[pair];
+    if(n-(cvproc_reserved>=base && cvproc_reserved<base+n)<2) return 0;
+    if(rotation[pair].owner && rotation[pair].owner!=track+1) return 0;
+    rotation[pair].owner=track+1;
+    return CV_ROTATE_FLAG | (rotation[pair].epoch<<12);
+}
+static void cascade_release(int pair) {
+    rotation[pair].group_id=0;
+    for(int i=0;i<cvstate.poly_num_voices[pair];i++) {
+        if(!(rotation[pair].owned & (1u<<i))) continue;
+        int out=cvstate.out_offset[pair]+i;
+        cvstate.poly_voice_alloc[pair][i]=-1;
+        cvstate.sustained[out]=cvstate.damper[pair] && cvproc_gate_state[out];
+        if(!cvstate.sustained[out]) {
+            rotation[pair].owned &= ~(1u<<i);
+            cvproc_gate(out,CVPROC_GATE_OFF);
+        }
+    }
+}
+static void cascade_attack(int pair,int note,int id) {
+    int base=cvstate.out_offset[pair], width=0;
+    uint8_t slots[4];
+    // Never partially shift or steal a sustained/ordinary voice.
+    for(int i=0;i<cvstate.poly_num_voices[pair];i++) {
+        if(base+i==cvproc_reserved) continue;
+        if(cvstate.poly_voice_alloc[pair][i]>=0 || cvstate.sustained[base+i]) return;
+        slots[width++]=i;
+    }
+    if(width<2) return;
+    if(rotation[pair].count<width) rotation[pair].count++;
+    for(int i=rotation[pair].count-1;i>0;i--)
+        rotation[pair].history[i]=rotation[pair].history[i-1];
+    rotation[pair].history[0]=note;
+    rotation[pair].source=note;
+    rotation[pair].group_id=id;
+    for(int i=0;i<rotation[pair].count;i++) {
+        int slot=slots[i], out=base+slot, target=rotation[pair].history[i];
+        if(!(rotation[pair].seen & (1u<<slot))) cvstate.ramp[out].valid=0;
+        cvstate.poly_voice_alloc[pair][slot]=target;
+        cvstate.voice_id[out]=id;
+        cvstate.voice_order[out]=cvstate.next_order++;
+        rotation[pair].owned |= 1u<<slot;
+        rotation[pair].seen |= 1u<<slot;
+        // Start pitch immediately; raise the gate after processing releases.
+        cascade_wait |= 1u<<out;
+        cvproc_set_note(out,target,CVPROC_GATE_ON);
+    }
+}
+static void rotate_attack(int pair, int tag, int note, int id, int cascade) {
+    if((unsigned)pair>=2 || !id || rotation[pair].owner!=1+(id-1)/CV_IDS_PER_TRACK ||
+            rotation[pair].epoch!=(tag>>12)) return;
+    if(cascade) {cascade_attack(pair,note,id);return;}
+    int n=cvstate.poly_num_voices[pair];
+    for(int i=0;i<n;i++) {
+        int slot=(rotation[pair].next+i)%n, out=cvstate.out_offset[pair]+slot;
+        if(out==cvproc_reserved || cvstate.poly_voice_alloc[pair][slot]>=0 || cvstate.sustained[out]) continue;
+        if(!(rotation[pair].seen & (1u<<slot))) cvstate.ramp[out].valid=0;
+        cvstate.poly_voice_alloc[pair][slot]=note;
+        cvstate.voice_id[out]=id;
+        cvstate.voice_order[out]=cvstate.next_order++;
+        cvproc_set_note(out,note,CVPROC_GATE_ON);
+        rotation[pair].owned |= 1u<<slot;
+        rotation[pair].seen |= 1u<<slot;
+        rotation[pair].next=(slot+1)%n;
+        return;
+    }
+}
 // init the CV/gate processor
 void cvproc_init(void) {
     int i;
@@ -211,6 +321,11 @@ void cvproc_timer_task(void) {
             cvproc_cv(out, cvstate.ramp[out].current >> 16);
         }
     }
+    // A jack must be latched low at two consecutive 1 ms samples.
+    unsigned low=(~analog_out_latched_gates()) & 15u;
+    low_ready=low & low_observed;
+    low_observed=low;
+    for(int out=0;out<4;out++) if(cvproc_gate_state[out]) low_observed &= ~(1u<<out);
     // CV/gate
     if(midi_stream_data_available(MIDI_PORT_CV_OUT)) {
         // Only groups A and B can be polyphonic. Unrelated groups do not
@@ -220,7 +335,9 @@ void cvproc_timer_task(void) {
             midi_stream_receive_msg(MIDI_PORT_CV_OUT, &msg);
             pair = msg.status & 0x0f;  // channel is which pair to use
             if(pair >= CVPROC_NUM_PAIRS || !cvstate.poly_num_voices[pair]) continue;
-            if(pair<2 && pending[pair].count && (msg.status & 0xf0)!=MIDI_NOTE_ON)
+            int tag = (msg.status & 0xf0)==MIDI_NOTE_ON && (msg.len & GLIDE_CV_FLAG) &&
+                (msg.data0 & CV_ROTATE_FLAG) ? msg.data0 & 0x7800 : 0;
+            if(pair<2 && pending[pair].count && (tag || (msg.status & 0xf0)!=MIDI_NOTE_ON))
                 cvproc_flush(pair,&pending[pair]);
             if(msg.len == 0 && (msg.status & 0xf0) == 0x60) {
                 for(int n = 0; n < cvstate.poly_num_voices[pair]; n++)
@@ -231,13 +348,18 @@ void cvproc_timer_task(void) {
             // A private CV attack occupies ONE queue entry: note and settings
             // cannot separate on queue overflow. External MIDI never uses this.
             if((msg.status & 0xf0) == MIDI_NOTE_ON && (msg.len & GLIDE_CV_FLAG)) {
-                int duration = (uint16_t)msg.data0 >> 7;
+                int duration = ((uint16_t)msg.data0 >> 7) & 15;
                 float tempo = midi_clock_get_tempo();
                 if(!(tempo >= 30.0f && tempo <= 300.0f)) tempo = 120.0f;
                 cvstate.attack_ms = (int)(glide_ticks(duration) * 625.0f / tempo + 0.5f);
                 cvstate.attack_curve = msg.len & 127;
                 msg.data0 &= 127;
                 msg.len = 3;
+            }
+            if(tag) {
+                rotate_attack(pair,tag,msg.data0,msg.cv_id,msg.data1 & CV_CASCADE_FLAG);
+                cvstate.attack_ms=0;
+                continue;
             }
             // DRUM hit (ABCD only): velocity CV + gate on the mapped pair,
             // whatever its SYS mode. Release: any Note Off on that pair.
@@ -271,6 +393,29 @@ void cvproc_timer_task(void) {
             else cvproc_poly_handler(pair,&msg);
         }
         for(pair=0;pair<2;pair++) if(pending[pair].count) cvproc_flush(pair,&pending[pair]);
+    }
+    // An overflowed release follows the drained FIFO. Its id was withheld
+    // from reuse, so it cannot close a newer attack of the same pitch.
+    for(int t=0;t<SEQ_NUM_TRACKS;t++) if(lost_off[t]) {
+        for(pair=0;pair<2;pair++) if(cvproc_rotate_pending(rotation[pair].group_id))
+            cascade_release(pair);
+        for(pair=0;pair<2;pair++) for(int i=0;i<cvstate.poly_num_voices[pair];i++) {
+            int out=cvstate.out_offset[pair]+i, id=cvstate.voice_id[out];
+            if(!(rotation[pair].owned & (1u<<i)) || cvstate.poly_voice_alloc[pair][i]<0 ||
+                    !cvproc_rotate_pending(id)) continue;
+            cvstate.poly_voice_alloc[pair][i]=-1;
+            cvstate.sustained[out]=cvstate.damper[pair];
+            if(!cvstate.sustained[out]) {
+                rotation[pair].owned &= ~(1u<<i);
+                cvproc_gate(out,CVPROC_GATE_OFF);
+            }
+        }
+        lost_off[t]=0;
+    }
+    for(int p=0;p<2;p++) if(rotation[p].group_id) {
+        unsigned mask=rotation[p].owned<<cvstate.out_offset[p];
+        if(mask && (cascade_wait & mask)==mask && (low_ready & mask)==mask)
+            for(int out=0;out<4;out++) if(mask & (1u<<out)) cvproc_gate(out,CVPROC_GATE_ON);
     }
 }
 
@@ -498,6 +643,12 @@ void cvproc_poly_handler(int pair, struct midi_msg *msg) {
 
     switch(msg->status & 0xf0) {
         case MIDI_NOTE_OFF:
+            // One source release closes the whole shift, not just its head.
+            if(pair<2 && rotation[pair].group_id && rotation[pair].group_id==msg->cv_id &&
+                    rotation[pair].source==msg->data0) {
+                cascade_release(pair);
+                break;
+            }
             // Tagged attacks have exact ownership. Untagged MIDI uses FIFO.
             slot=-1;
             for(i=0;i<cvstate.poly_num_voices[pair];i++) {
@@ -510,7 +661,10 @@ void cvproc_poly_handler(int pair, struct midi_msg *msg) {
                 int out=cvstate.out_offset[pair]+slot;
                 cvstate.poly_voice_alloc[pair][slot]=-1;
                 cvstate.sustained[out]=cvstate.damper[pair];
-                if(!cvstate.sustained[out]) cvproc_gate(out,CVPROC_GATE_OFF);
+                if(!cvstate.sustained[out]) {
+                    if(pair<2) rotation[pair].owned &= ~(1u<<slot);
+                    cvproc_gate(out,CVPROC_GATE_OFF);
+                }
             }
             break;
         case MIDI_NOTE_ON:
@@ -533,6 +687,7 @@ void cvproc_poly_handler(int pair, struct midi_msg *msg) {
                     for(i=0;i<cvstate.poly_num_voices[pair];i++) {
                         int out=cvstate.out_offset[pair]+i;
                         if(!cvstate.sustained[out]) continue;
+                        if(pair<2) rotation[pair].owned &= ~(1u<<i);
                         cvstate.sustained[out]=0;
                         cvproc_gate(out,CVPROC_GATE_OFF);
                     }
@@ -584,6 +739,7 @@ void cvproc_cc_handler(int pair, struct midi_msg *msg) {
 // turn off all notes and reset state
 void cvproc_reset_state(void) {
     int i, j;
+    for(i=0;i<2;i++) rotation_clear(i);
     cvstate.attack_ms = 0;
     for(i = 0; i < CVPROC_NUM_PAIRS; i++) cvstate.drum_note[i] = -1;
     for(i = 0; i < CVPROC_NUM_OUTPUTS; i++) {
@@ -625,6 +781,7 @@ void cvproc_reset_state(void) {
 // reset a specific pair
 void cvproc_reset_pair(int pair) {
     int i;
+    rotation_clear(pair);
     cvstate.attack_ms = 0;
     cvstate.damper[pair]=0;
     cvstate.drum_note[pair]=-1;
@@ -662,7 +819,7 @@ void cvproc_set_note(int out, int note, int gate) {
         cvstate.ramp[out].valid = 1;
         cvproc_cv(out, cvstate.ramp[out].current >> 16);
     }
-    cvproc_gate(out, gate);
+    if(!gate || !(cascade_wait & (1u<<out))) cvproc_gate(out, gate);
     cvstate.out_note[out] = note;
 }
 
@@ -765,6 +922,10 @@ void cvproc_build_scale(int out) {
 static int cvproc_pair_of(int out);
 void cvproc_set_reserved_out(int out) {
     int old = cvproc_reserved;
+    if(old!=out) {
+        if(old>=0) rotation_clear(cvproc_pair_of(old));
+        if((unsigned)out<CVPROC_NUM_OUTPUTS) rotation_clear(cvproc_pair_of(out));
+    }
     cvproc_reserved = out >= 0 && out < CVPROC_NUM_OUTPUTS ? out : -1;
     if(old >= 0 && old != cvproc_reserved) {
         analog_out_set_gate(old, CVPROC_GATE_OFF);

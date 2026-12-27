@@ -6,6 +6,12 @@
 #include "../src/seq/outproc.c"
 #include "../src/seq/arp.c"
 #include "../src/seq/arp_progs.c"
+static int dist_mode, lost_id;
+int song_get_cv_distribution(int t){return dist_mode;}
+void cvproc_rotate_reset(int t,int p){}
+int cvproc_rotate_pending(int id){return id==lost_id;}
+void cvproc_rotate_lost_off(int id){lost_id=id;}
+int cvproc_rotate_tag(int p,int t){return CV_ROTATE_FLAG;}
 static struct arp_rhythm test_rhythm = ARP_RHYTHM_DEFAULT;
 struct arp_rhythm song_get_arp_rhythm(int scene, int track) {return test_rhythm;}
 int song_scene_copy_in_progress(void) { return 0; }
@@ -616,6 +622,25 @@ int pitch_tests_main(void) {
 int PITCH_TEST_MAIN(void) {
 #endif
     test_arp_rhythm();
+    init(); test_cv_route=2;dist_mode=CV_DIST_ROTATE;
+    sestate.arp_enable[0]=1;arp_set_arp_enable(0,1);
+    live(MIDI_NOTE_ON,60,100);arp_run(1);
+    assert(wires==2 && wire[0].port==MIDI_PORT_CV_OUT && (wire[0].data0 & CV_ROTATE_FLAG));
+    assert(wire[1].port==0 && wire[1].data0==62 && wire[1].len==3 && !wire[1].cv_id);
+    int rotate_id=wire[0].cv_id;
+    reject_sends=1;arp_stop_all_notes(0);assert(lost_id==rotate_id);
+    reject_sends=0;arp_start_note(0,60);assert(wire[2].cv_id!=rotate_id);
+    arp_stop_all_notes(0);lost_id=0;
+    test_cv_route=3;wires=0;arp_start_note(0,60);
+    assert(wires==2 && !(wire[0].data0&CV_ROTATE_FLAG) && !(wire[1].data0&CV_ROTATE_FLAG));
+    arp_stop_all_notes(0);test_cv_route=2;wires=0;arp_set_type(0,ARP_TYPE_REPEAT1_0);
+    arp_start_note(0,60);assert(wires==2 && !(wire[0].data0&CV_ROTATE_FLAG));
+    arp_stop_all_notes(0);dist_mode=CV_DIST_CASCADE;wires=0;
+    arp_set_type(0,ARP_TYPE_UP1);arp_start_note(0,60);
+    assert(wires==2 && (wire[0].data1&CV_CASCADE_FLAG) && (wire[0].data0&CV_ROTATE_FLAG));
+    assert(wire[1].data1==100 && wire[1].data0==62);
+    arp_stop_all_notes(0);assert(wires==4 && wire[2].cv_id==wire[0].cv_id);
+    dist_mode=0;
     test_glide();
     test_harmony_delayed_phrase();
     init();

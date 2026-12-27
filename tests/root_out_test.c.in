@@ -15,6 +15,7 @@ static int dac[4], gates[4];
 float midi_clock_get_tempo(void) { return 120; }
 void analog_out_set_cv(int out, int value) { assert(out>=0 && out<4); dac[out]=value; }
 void analog_out_set_gate(int out, int gate) { assert(out>=0 && out<4); gates[out]=gate; }
+unsigned analog_out_latched_gates(void) {return 0;}
 void log_error(char *fmt, ...) {}
 void log_warn(char *fmt, ...) {}
 static int running, eff_root = 0;

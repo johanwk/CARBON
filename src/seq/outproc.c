@@ -30,12 +30,13 @@
 #include "../util/seq_utils.h"
 
 // Each destination has an input identity and the actual sounding note.
-#define OUTPROC_MAX_NOTES (16 * SEQ_NUM_TRACK_OUTPUTS)
+#define OUTPROC_MAX_NOTES CV_IDS_PER_TRACK
 struct outproc_note {
     struct midi_msg input;
     struct midi_msg output;
     uint32_t order;
     uint8_t destination;  // output A/B identity, independent of later remapping
+    uint8_t rotated; // saved CV release and legacy transpose ownership
 };
 struct outproc_state {
     struct outproc_note notes[SEQ_NUM_TRACKS][OUTPROC_MAX_NOTES];
@@ -51,6 +52,25 @@ struct outproc_state {
     uint32_t heard[SEQ_NUM_TRACKS][4];  // notes attacked since the last take (display)
 };
 struct outproc_state opstate;
+// Count routes, including muted tracks and duplicate maps, not active notes.
+static int exclusive_cv(int pair) {
+    int count=0;
+    for(int t=0;t<SEQ_NUM_TRACKS;t++) for(int m=0;m<SEQ_NUM_TRACK_OUTPUTS;m++)
+        if(song_get_midi_port_map(t,m)==MIDI_PORT_CV_OUT && song_get_midi_channel_map(t,m)==pair)
+            if(++count>1) return 0;
+    return count==1;
+}
+void outproc_check_cv_routes(void) {
+    for(int t=0;t<SEQ_NUM_TRACKS;t++) for(int m=0;m<SEQ_NUM_TRACK_OUTPUTS;m++)
+        if(song_get_midi_port_map(t,m)==MIDI_PORT_CV_OUT && !exclusive_cv(song_get_midi_channel_map(t,m)))
+            cvproc_rotate_reset(t,0);
+}
+static int rotating_attack;
+void outproc_deliver_arp(int scene,int track,struct midi_msg *msg,int duration,int curve,int rotate) {
+    rotating_attack=rotate;
+    outproc_deliver_glide(scene,track,msg,duration,curve);
+    rotating_attack=0;
+}
 
 // DRUM track on the CV port with ABCD pairing: fixed General MIDI map,
 // pitch chooses the pair (36 BD=A, 38 SD=B, 42 CHH=C, 46 OHH=D), -1 = none.
@@ -136,7 +156,8 @@ void outproc_stop_all_notes(int track) {
             off = opstate.notes[track][i].output;
             if(off.status) {
                 midi_utils_note_on_to_off(&off);
-                midi_stream_send_msg(&off);
+                if(midi_stream_send_msg(&off) && opstate.notes[track][i].rotated)
+                    cvproc_rotate_lost_off(off.cv_id);
             }
             opstate.notes[track][i].input.status = 0;
         }
@@ -169,7 +190,7 @@ void outproc_pitch_changed(int scene, int track) {
         struct midi_msg msg;
         for(i = 0; i < OUTPROC_MAX_NOTES; i ++) {
             struct outproc_note *note = &opstate.notes[track][i];
-            if(!note->input.status || !note->output.status) continue;
+            if(!note->input.status || !note->output.status || note->rotated) continue;
             msg = note->output;
             midi_utils_note_on_to_off(&msg);
             midi_stream_send_msg(&msg);
@@ -215,7 +236,9 @@ static int outproc_find_note(int track, int destination, struct midi_msg *msg) {
 static int outproc_enqueue(int track, int destination, struct midi_msg *input, struct midi_msg *output) {
     int i;
     for(i = 0; i < OUTPROC_MAX_NOTES; i ++) {
-        if(!opstate.notes[track][i].input.status) {
+        if(!opstate.notes[track][i].input.status &&
+                (output->port!=MIDI_PORT_CV_OUT || !cvproc_rotate_pending(1+track*OUTPROC_MAX_NOTES+i))) {
+            opstate.notes[track][i].rotated=0;
             // Preserve identity through quantisation and unisons. Saved output is
             // also the source of releases, transpose retriggers and cleanup.
             _Static_assert(SEQ_NUM_TRACKS * OUTPROC_MAX_NOTES <= 255, "CV note id overflow");
@@ -308,7 +331,8 @@ void outproc_deliver_msg(int scene, int track, struct midi_msg *msg,
                 send_msg.status = MIDI_POLY_KEY_PRESSURE | (send_msg.status & 0x0f);
             }
             send_msg.data1 = msg->data1;
-            midi_stream_send_msg(&send_msg);
+            if(midi_stream_send_msg(&send_msg) && opstate.notes[track][slot].rotated &&
+                    (send_msg.status & 0xf0)==MIDI_NOTE_OFF) cvproc_rotate_lost_off(send_msg.cv_id);
             continue;
         }
         // get port mapping
@@ -369,6 +393,7 @@ void outproc_deliver_msg(int scene, int track, struct midi_msg *msg,
                     }
                 }
                 // do note processing / queue
+                slot = -1;
                 if(process == OUTPROC_OUTPUT_PROCESSED) {
                     input = *msg;
                     temp = outproc_preview_pitch(track, send_msg.data0);
@@ -386,7 +411,18 @@ void outproc_deliver_msg(int scene, int track, struct midi_msg *msg,
                 }
                 if(!seq_utils_check_note_range(send_msg.data0)) continue;
                 outproc_prepare_glide(track, port, channel, &send_msg);
-                midi_stream_send_msg(&send_msg);
+                if(rotating_attack && port==MIDI_PORT_CV_OUT && slot>=0 &&
+                        exclusive_cv(channel)) {
+                    int tag=cvproc_rotate_tag(channel,track);
+                    if(tag) {
+                        opstate.notes[track][slot].rotated=1;
+                        if(!(send_msg.len & GLIDE_CV_FLAG)) send_msg.len=GLIDE_CV_FLAG | GLIDE_LINEAR;
+                        send_msg.data0 |= tag;
+                        if(rotating_attack==CV_DIST_CASCADE) send_msg.data1 |= CV_CASCADE_FLAG;
+                    }
+                }
+                if(midi_stream_send_msg(&send_msg) && slot>=0 && port==MIDI_PORT_CV_OUT)
+                    opstate.notes[track][slot].output.status=0;
                 if(process == OUTPROC_OUTPUT_PROCESSED) {
                     int note = send_msg.data0 & 127;
                     opstate.heard[track][note >> 5] |= 1u << (note & 31);

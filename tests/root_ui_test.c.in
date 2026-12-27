@@ -8,6 +8,9 @@ int seq_engine_humanize_get(int track,int param) {return ui_humanize[track].valu
 void seq_engine_humanize_set(int track,int param,int value) {humanize_set(&ui_humanize[track],param,value);}
 int seq_ctrl_get_track_select(int track) {return track==0 || track==2;}
 int song_get_arp_type(int scene,int track) {return 0;}
+static int ui_dist[6];
+int song_get_cv_distribution(int t){return ui_dist[t];}
+void song_set_cv_distribution(int t,int mode){ui_dist[t]=mode;}
 static struct arp_rhythm rhythms[SEQ_NUM_TRACKS];
 struct arp_rhythm song_get_arp_rhythm(int s,int t) {return rhythms[t].length ? rhythms[t] : ARP_RHYTHM_DEFAULT;}
 void song_set_arp_rhythm(int s,int t,struct arp_rhythm r) {rhythms[t]=r;}
@@ -836,6 +839,11 @@ static void test_scope(void) {
     menu_port_ui=0; gui_clock_help_set(0);
 }
 int main(void) {
+    panel_menu_edit_arp_item(PANEL_MENU_ARP_DISTRIBUTION,1);
+    assert(ui_dist[0]==1 && ui_dist[2]==1 && !ui_dist[1]);
+    panel_menu_edit_arp_item(PANEL_MENU_ARP_DISTRIBUTION,1);
+    assert(ui_dist[0]==CV_DIST_CASCADE && ui_dist[2]==CV_DIST_CASCADE);
+    panel_menu_edit_arp_item(PANEL_MENU_ARP_DISTRIBUTION,-2);
     panel_menu_edit_arp_item(PANEL_MENU_ARP_RHYTHM,2);
     panel_menu_edit_arp_item(PANEL_MENU_ARP_LENGTH,-3);
     panel_menu_edit_arp_item(PANEL_MENU_ARP_ROTATION,-1);

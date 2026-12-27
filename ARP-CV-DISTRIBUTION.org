@@ -9,8 +9,17 @@ notes. Rotate spreads successive attacks; Cascade turns the group into a
 pitch delay measured in attacks. Patch delayed voices to oscillators or
 modulation inputs. A rest stretches the delay in time without shifting it.
 
-Planning only. Complete the Euclidean work first. Rules below are proposals
-unless marked agreed. At closure record decisions, rationale, changes,
+D1 flashed: player confirmed Rotate and Normal on Scope. Song 19 LCD
+capture showed 18 attacks per sweep and rotation across wraps. Player
+approved D2. Cascade implemented; modular review and timing checks pending.
+
+D2 uses four final pitch targets per group and one attack identity for the
+populated gates. Retrigger waits for two consecutive 1 ms low samples of
+the SPI-latched gate state. A release cancels outstanding rises. Tests passed
+for the eight-attack vector, repeated notes, cleanup, interrupted ramps,
+pairs, damper, Root, MIDI+CV and persistence. Host suite passed; backup
+74 passed, 1 ignored. Both builds passed; remote symbol verified. Ordinary
+headroom 4584 B, CCM unchanged. Physical timing not measured. At closure record decisions, rationale, changes,
 test results and hardware observations under each task. No automatic commits.
 
 Baseline: the player confirmed on hardware that separate chord tones glide
@@ -18,7 +27,7 @@ into unison after the Step Edit change. This verifies a useful Normal-mode
 reference, not explicit routing or Cascade. See [[file:CV-VOICE-LEADING.org][Polyphonic CV glide]].
 
 * D0 — Agree on the design before coding
-** TODO Trace attack acceptance and matching releases
+** DONE Trace attack acceptance and matching releases
 Follow live and sequenced input through =arp_run()=, =arp_play_chord()=,
 =seq_engine_arp_start_note()= and its stop counterpart, =outproc.c= and
 =cvproc_flush()=. Identify Arp provenance even without Humanize. Check
@@ -26,14 +35,14 @@ Follow live and sequenced input through =arp_run()=, =arp_play_chord()=,
 the eight-byte message limit. Propose a bounded CV-side design. Do not
 multiply messages on the shared MIDI path or change MIDI portamento.
 
-** TODO Agree on trigger and simultaneous groups
+** DONE Agree on trigger and simultaneous groups
 Advance once per accepted generated CV attack after masking, Humanize and
 final pitch processing. Never count interpreter advances, cancelled delays,
 rejected CV attacks or Note Offs. Preserve outstanding releases on rests.
 Propose Normal for Chord and simultaneous Repeat groups; decide how to
 identify a group and handle transitions without partial updates.
 
-** TODO Agree on ownership, gate generations and lifecycle
+** DONE Agree on ownership, gate generations and lifecycle
 Start with exclusive VOICE pitch groups: AAAA A–D, AABB independent pairs,
 AABC paired group only, ABCD Normal. Skip Root reservations; fewer than two
 eligible jacks use Normal. Exclude DRUM, CC and velocity. Decide shared-route
@@ -45,17 +54,17 @@ Arp disable, mute, stop/reset, scene, route/pair/Root or mode changes,
 damper, pending attacks and restoration. Ordinary Note Off ends a gate,
 not pitch history. Keep optional extended sustain out of the prerequisites.
 
-** TODO Review controls, storage and compatibility
+** DONE Review controls, storage and compatibility
 Propose per-track =CV Distribution= in the Arp menu, default Normal. Review
 =panel_menu.c=, =song.c=, backup and repair fixtures alongside Euclidean
 storage. Check old songs, defaults, sanitisation, Snapshot and Undo. No new
 CCi assignments or LCD protocol. Agree on layout before persisting anything.
 
-** WAIT Obtain explicit approval for Rotate only
+** DONE Obtain explicit approval for Rotate only
 Record the agreed D0 rules here before implementation.
 
 * D1 — Rotate only
-** TODO Implement and host-test explicit routing
+** DONE Implement and host-test explicit routing
 Normal retains first-free allocation and glide voice leading. Rotate uses
 jack order with wrap, ordinary Arp Gate Time and independent releases. Gate
 low does not zero pitch. Each jack snaps on its first attack and glides
@@ -71,20 +80,20 @@ C        .  .  G  .  .  .  C  .  .  .  E  .
 D        .  .  .  C  .  .  .  E  .  .  .  G
 #+end_example
 
-** TODO Validate Rotate and prepare hardware build
+** DONE Validate Rotate and prepare hardware build
 Run the shared checks below. Update [[file:carbon-fw-2026-johanw.org][the manual]] for Rotate only.
-** WAIT Stop for player hardware review
+** DONE Stop for player hardware review
 Verify jack order and independent gate brightness on CV Scope, then listen
 on the modular. Record findings and resolve issues before considering D2.
 
 * D2 — Cascade, after Rotate hardware review only
-** WAIT Agree on Cascade articulation and obtain separate approval
+** DONE Agree on Cascade articulation and obtain separate approval
 Propose retriggering every populated jack even for repeated pitches, with
 a real low interval where needed. Compare legato; settle Gate Time and
 damper behaviour. Propose current CCi 34/35 for the entire shift rather
 than storing glide settings with history. No code until approved.
 
-** TODO Implement and host-test the analogue shift register
+** DONE Implement and host-test the analogue shift register
 Shift old final musical pitch targets before inserting the new target.
 Never shift instantaneous DAC values or reapply quantisation or transpose.
 Keep calibration, scaling and interrupted ramps local to each destination.
@@ -100,8 +109,12 @@ C        -  -  C  E  G  B  C  E
 D        -  -  -  C  E  G  B  C
 #+end_example
 
-** TODO Validate Cascade and prepare hardware build
+** DONE Validate Cascade and prepare hardware build
 Repeat shared checks, verify fill, overflow and reset, and update the manual.
+** DONE Check Cascade on the live remote LCD
+Song 19, track 1, steps 33–35: all 37 consecutive observed shifts matched
+at display resolution, including repeats and loop wraps. Mute 7/16 yielded
+21 attacks in 48 intervals. Electrical gate timing remains unverified.
 ** WAIT Record player verification of delayed pitch and modulation patches
 
 * Shared checks — record results separately for D1 and D2
@@ -113,3 +126,57 @@ Repeat shared checks, verify fill, overflow and reset, and update the manual.
 - Run host and backup tests. Measure timing and SRAM with remote LCD.
   Build standard first, remote last; verify =gfx_remlcd_get_byte= in =main=.
   Leave remote-enabled =main.bin= for the player to flash.
+
+* D1 verification record
+- Explicit Arp eligibility survives Humanize. CV-only bit 11 and reset epoch
+  bits 12–14 accompany final pitch through the unchanged eight-byte FIFO.
+  A failed rotated release reserves its ID until CV-side cleanup. Cursor,
+  first-use and gate ownership masks are per group. CVD1 at 15966 stores
+  six track modes after the tag. No Cascade mode or automation added.
+- Host suite passed: 12-attack vector, two groups, occupied and sustained
+  voices, interrupted glide, reset, Root, MIDI+CV, rejected release, menu,
+  repair, save/load, Undo and Snapshot. Backup: 74 passed, one ignored.
+  Standard and remote builds passed; remote symbol verified. Ordinary SRAM
+  remaining 4608 bytes (-32). Worst-case timing and physical gates unmeasured.
+* D0 assessment at d8d4914 — approved for Rotate
+** DONE Trace the current path and identify constraints
+- Immediate and matured starts meet at =seq_engine_arp_start_note()=;
+  cancellations never get there. Capture eligibility at generation and
+  retain it through pending delay. Exclude Chord and initially all Repeat
+  programs: their interpreter can emit a group even if only one note survives.
+- =outproc= validates each route and final pitch, saves an output identity,
+  then packs glide into the CV send copy. Use an explicit Arp delivery path
+  and tag CV only, after pitch validation. No change to MIDI or stream size.
+  Candidate: bits 11–12 of CV attack data0 (pitch 0–6, duration 7–10);
+  mask duration before decoding. Keep stored pitch clean. Do not classify
+  by private Humanize port, current Arp enable or CV batch size.
+- =cvproc_timer_task= batches poly pitch attacks by pair. Dispatch a tagged
+  attack in queue order after flushing earlier Normal work for that pair.
+  Commit cursor/history only after ownership and destination checks. Keep
+  =cvproc_flush= and ordinary voice leading intact. Reuse =cvproc_set_note=
+  and each jack's own ramp. Check first-use snap after routing reset.
+- =cv_id= identifies a reusable output slot, not a generation. Current
+  release frees that slot before checking queue success. Require ordered
+  release or bounded pending cleanup before reuse; test full queue and
+  stale same-pitch releases. Distinguish legacy held-note transpose replays
+  from new attacks: keep distributed targets until release, MIDI unchanged.
+- Gate writes update desired state only. SPI servicing alternates DAC and
+  gate phases every 250 us when ready. For Cascade require a delivered low
+  before reassertion, initially target at least 1 ms low; cancel stale highs.
+** Proposed D0 decisions
+- One setting per track across scenes, after Euc Rotation. Tagged extension
+  following EAR1 (candidate offset 15966, 4 tag + 6 mode bytes). Normal
+  on unknown/malformed data. D1 exposes Normal/Rotate only. Test old padding,
+  raw backup preservation, repair, Undo and Snapshot before committing layout.
+- Exclusive pitch group only; shared/duplicate routes or fewer than two
+  usable jacks use Normal. Skip Root. Rotate scans once for a free jack in
+  physical order, skipping sustained voices. If full, drop CV only and hold
+  cursor. Cascade requires entire shift available; no partial updates.
+- Preserve through rests, ordinary releases, running chord gaps, rotation/
+  speed/glide edits and Continue without stop. Restart on first free-running
+  phrase after last key and pedal release, enable/disable, mute, stop/reset,
+  scene/restore, routing, pair, Root, distribution or bypass transition.
+  Invalidate obsolete pending work; release only owned gates. No sustain
+  extension. D2 uses current glide for the shift and retriggers repeats.
+- D1 and D2 remain gated separately. Validate gate edges electrically;
+  Scope shows desired gate state, not proof of an electrical low pulse.

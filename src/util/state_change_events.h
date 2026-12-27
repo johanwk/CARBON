@@ -78,6 +78,7 @@ enum STATE_CHANGE_EVENT {
     SCE_SONG_PATTERN_TYPE,  // arg0 = scene, arg1 = track, arg2 = pattern
     SCE_SONG_MOTION_DIR,  // arg0 = scene, arg1 = track, arg3 = reverse
     SCE_SONG_MUTE,  // arg0 = scene, arg1 = track, arg2 = mute
+    SCE_SONG_CV_DISTRIBUTION,  // track, mode
     SCE_SONG_ARP_TYPE,  // arg0 = scene, arg1 = track, arg2 = type
     SCE_SONG_ARP_SPEED,  // arg0 = scene, arg1 = track, arg2 = speed
     SCE_SONG_ARP_GATE_TIME,  // arg0 = scene, arg1 = track, arg2 = time

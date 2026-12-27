@@ -796,6 +796,14 @@ static void panel_menu_arp_row(int item, struct clock_menu_row *row) {
             else snprintf(row->value, sizeof(row->value), "%d", item == PANEL_MENU_ARP_LENGTH ? r.length : r.rotation);
             break;
         }
+        case PANEL_MENU_ARP_DISTRIBUTION: {
+            int track=seq_ctrl_get_first_track();
+            snprintf(row->subtitle,sizeof(row->subtitle),"Track %d",track+1);
+            snprintf(row->name,sizeof(row->name),"CV Distribution");
+            static const char *modes[]={"Normal","Rotate","Cascade"};
+            snprintf(row->value,sizeof(row->value),"%s",modes[song_get_cv_distribution(track)]);
+            break;
+        }
         case PANEL_MENU_ARP_TYPE:
             sprintf(tempstr, "Scene %d Track %d",
                 (seq_ctrl_get_scene() + 1),
@@ -846,7 +854,7 @@ void panel_menu_display_arp(void) {
     panel_menu_arp_row(pmstate.menu_submode, &row);
     gui_set_menu_title("ARP");
     gui_set_menu_subtitle(row.subtitle);
-    gui_set_menu_param(row.name);
+    gui_set_menu_param(pmstate.menu_submode==PANEL_MENU_ARP_DISTRIBUTION ? "CV Distrib." : row.name);
     if(pmstate.menu_submode == PANEL_MENU_ARP_SPEED) panel_menu_display_timing_value(1);
     else gui_set_menu_value(row.value);
 }
@@ -1503,6 +1511,10 @@ void panel_menu_edit_tonality(int change) {
 // edit a value in the arp menu
 static void panel_menu_edit_arp_item(int item,int change) {
     switch(item) {
+        case PANEL_MENU_ARP_DISTRIBUTION:
+            for(int t=0;t<SEQ_NUM_TRACKS;t++) if(seq_ctrl_get_track_select(t))
+                song_set_cv_distribution(t,seq_utils_clamp(song_get_cv_distribution(t)+change,0,CV_DIST_CASCADE));
+            break;
         case PANEL_MENU_ARP_TYPE:
             seq_ctrl_adjust_arp_type(change);
             break;
@@ -1848,7 +1860,8 @@ const char *panel_menu_overview_help(int mode,int item,int line) {
             {"Mute advances through rests.","Hit waits. Chord bypasses."},
             {"Cycle in Arp intervals.","Shortening caps Hits."},
             {"Allowed intervals per cycle.","Lower for more rests."},
-            {"Shift hits later in cycle.","Wraps at Euc Length."}};
+            {"Shift hits later in cycle.","Wraps at Euc Length."},
+            {"Exclusive pitch CV group.","Cascade shifts old notes."}};
         return h[item][line];
     }
     if(mode==PANEL_MENU_MIDI) {

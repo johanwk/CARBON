@@ -32,6 +32,11 @@ pub fn repair(data:&[u8])->Result<(Vec<u8>,Vec<String>),String>{
    }
   }
  }
+ if &d[15966..15970] == b"CVD1" {
+  for (t, mode) in d[15970..15976].iter_mut().enumerate() {
+   if *mode>2 { *mode=0;out.push(format!("Track {}: invalid CV distribution -> Normal",t+1)); }
+  }
+ }
  restore::validate_source(&d)?;song::validate(&d)?;
  Ok((d,out))
 }
@@ -46,6 +51,9 @@ pub fn check(data:&[u8])->Vec<String>{
  #[test]fn valid_song_unchanged(){let d=good();let(r,msgs)=repair(&d).unwrap();assert_eq!(r,d);assert!(msgs.is_empty());}
  #[test]fn arp_rhythm_round_trip_and_repair(){
   let mut d=good();
+  d[15966..15970].copy_from_slice(b"CVD1");d[15970]=1;d[15971]=2;
+  let mut bad=d.clone();bad[15975]=255;
+  assert_eq!(repair(&bad).unwrap().0,d);
   d[15818..15822].copy_from_slice(b"EAR1");
   d[15822..15826].copy_from_slice(&[2,13,5,2]);
   let doc=crate::document::export(&d,1).unwrap();

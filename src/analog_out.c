@@ -249,10 +249,21 @@ void aout_spi_init_cb(void) {
     HAL_NVIC_EnableIRQ(SPI1_IRQn);
 }
 
+// Only report gate changes after the shift register has been latched.
+static volatile uint8_t latched_gates;
+static volatile int gate_tx = -1;
+unsigned analog_out_latched_gates(void) {
+    unsigned g=latched_gates;
+    return ((g>>1)&1) | ((g>>2)&14);
+}
 // handle SPI transfer complete callback
 void aout_spi_tx_cplt_cb(void) {
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_2, 1);
     HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, 1);
+    if(gate_tx>=0) {
+        latched_gates=gate_tx;
+        gate_tx=-1;
+    }
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, 1);
 }
 
@@ -330,8 +341,13 @@ void aout_update_gate(void) {
         buf[0] = 0;
         buf[1] = aouts.gate_desired;
         HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, 0);
-        HAL_SPI_Transmit_IT(&aout_spi_handle, buf, 2);
-        aouts.gate_current = aouts.gate_desired;
+        gate_tx=buf[1];
+        if(HAL_SPI_Transmit_IT(&aout_spi_handle, buf, 2)==HAL_OK) {
+            aouts.gate_current=buf[1];
+        } else {
+            gate_tx=-1;
+            HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, 1);
+        }
     }
 }
 

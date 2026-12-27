@@ -845,6 +845,54 @@ Hit            C . E . G . C .
 - A rest ends the preceding Arp articulation and cancels unheard delays.
   Humanize and Bias glide (CCi 34/35) apply to permitted attacks as usual.
   Shift+Pattern, Shift+Transpose and CCi 28/29 still mask sequencer input.
+** CV Distribution — Rotate and Cascade
+
+Hold Arp and select =CV Distribution= (=CV Distrib.= in the short menu).
+In track CV Scope, use Shift+Arp, Start to select and Length to change.
+The setting is saved per track for the whole song, not per scene.
+
+- =Normal= (default) keeps first-free allocation and glide voice leading.
+- =Rotate= sends each ordinary melodic Arp attack to the next free pitch
+  jack in physical order. With AAAA and Up 1 on C E G, the first four
+  attacks are A:C, B:E, C:G, D:C; the next is A:E. MIDI is unchanged.
+- Use an exclusive Note group on a VOICE track. AAAA rotates A–D; AABB
+  gives independent A–B and C–D pairs; AABC rotates A–B only. A Root jack
+  is skipped. Fewer than two usable jacks, shared routes (including muted
+  tracks), Chord and Repeat use Normal. Check other tracks' output maps.
+- Arp Gate Len controls each gate. Closing it leaves the pitch voltage;
+  a glide can finish after release. Each jack snaps on first use, then
+  glides from its own voltage with Bias CCi 34/35. Occupied and sustained
+  jacks are skipped. If none are free, only the CV attack is dropped.
+- Rests, cancelled delays and gaps in running chord input do not advance
+  rotation. Stop/reset, scene changes, mute, Arp enable changes, switching
+  to/from bypass, routing or distribution changes restart it. With transport
+  stopped a new keyboard phrase restarts unless the pedal is down.
+
+*** Cascade — delay by attacks
+
+Select =Cascade= instead of Rotate with the same exclusive pitch routing.
+Each accepted Arp attack inserts its final pitch at the first available
+non-Root jack and shifts previous targets one place along the group.
+On AAAA, with a dash for a gate waiting for history:
+
+#+begin_example
+Arp  C E G B C E G B
+A    C E G B C E G B
+B    - C E G B C E G
+C    - - C E G B C E
+D    - - - C E G B C
+#+end_example
+
+Rests extend the delay without shifting. All populated gates retrigger,
+even for repeated pitches. A shared Note Off ends the articulation, not
+history. Allow time for the retrigger gap: very short gates can expire
+before the next rise. An occupied or pedal-held voice blocks the whole
+shift until free. Restart rules are the same as Rotate.
+
+CCi 34/35 apply to the entire new shift. Each jack glides from its own
+voltage, not its neighbour's. Try A for pitch, B for cutoff, C for folding
+and D for delay feedback. Attenuate modulation as needed.
+
 ** Chord mode
 
 Turn Arp Speed past =1/1= to =Chord=. Each step's notes then trigger up to

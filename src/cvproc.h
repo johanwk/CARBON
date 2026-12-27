@@ -23,6 +23,14 @@
 #ifndef CVPROC_H
 #define CVPROC_H
 
+// Private CV queue metadata; the saved output pitch stays unpacked.
+#define CV_ROTATE_FLAG (1u << 11)
+#define CV_CASCADE_FLAG 0x80u // data1, private distributed CV attacks only
+#define CV_IDS_PER_TRACK (16 * SEQ_NUM_TRACK_OUTPUTS)
+int cvproc_rotate_tag(int pair, int track);
+void cvproc_rotate_reset(int track, int phrase);
+void cvproc_rotate_lost_off(int id);
+int cvproc_rotate_pending(int id);
 // CV/gate pairs
 #define CVPROC_PAIRS_ABCD 0
 #define CVPROC_PAIRS_AABC 1

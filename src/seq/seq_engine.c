@@ -1027,7 +1027,16 @@ void seq_engine_handle_state_change(int event_type, int *data, int data_len) {
         case SCE_SONG_TRANSPOSE:
             outproc_transpose_changed(data[0], data[1]);
             break;
+        case SCE_SONG_MIDI_PORT_MAP:
+        case SCE_SONG_MIDI_CHANNEL_MAP:
+            arp_reset_distribution(data[0]);
+            outproc_check_cv_routes();
+            break;
+        case SCE_SONG_CV_DISTRIBUTION:
+            arp_reset_distribution(data[0]);
+            break;
         case SCE_SONG_TRACK_TYPE:
+            arp_reset_distribution(data[0]);
             // DRUM ignores stored transpose/scale; VOICE restores them.
             outproc_pitch_changed(sestate.scene_current, data[0]);
             break;
@@ -1169,12 +1178,12 @@ void seq_engine_set_kbtrans(int kbtrans) {
 // arp note control - for output from arp
 //
 // start an arp note on a track
-void seq_engine_arp_start_note(int track, struct midi_msg *msg) {
+void seq_engine_arp_start_note(int track, struct midi_msg *msg, int rotate) {
     if(track < 0 || track >= SEQ_NUM_TRACKS) return;
     // Arp attacks use current persistent Bias controls, not local Gli slots
     // from the chord input. Releases and arp gate timing remain unchanged.
-    outproc_deliver_glide(sestate.scene_current, track, msg,
-        sestate.glide_duration[track], sestate.glide_curve[track]);
+    outproc_deliver_arp(sestate.scene_current, track, msg,
+        sestate.glide_duration[track], sestate.glide_curve[track], rotate);
 }
 
 // stop an arp note on a track
@@ -1983,6 +1992,7 @@ void seq_engine_refresh_internal_cc_target(int track, int controller) {
         case MIDI_CTRL_CC_TRACK_MUTE:
             sestate.track_mute[track] = value;
             if(sestate.track_mute[track]) {
+                arp_reset_distribution(track);
                 seq_engine_track_stop_all_notes(track);
             }
             break;
@@ -2730,6 +2740,7 @@ void seq_engine_mute_select_changed(int scene, int track, int newval) {
     }
     if(newval) {
         sestate.track_mute[track] = 1;
+        arp_reset_distribution(track);
         seq_engine_track_cancel_pending(track);
         // stop notes on track that is now muted
         seq_engine_live_stop_all_notes(track);

@@ -137,7 +137,7 @@ void seq_engine_set_kbtrans(int kbtrans);
 // arp note control - for output from arp
 //
 // start an arp note on correct tracks
-void seq_engine_arp_start_note(int track, struct midi_msg *msg);
+void seq_engine_arp_start_note(int track, struct midi_msg *msg, int rotate);
 
 // stop an arp note on correct tracks
 void seq_engine_arp_stop_note(int track, struct midi_msg *msg);

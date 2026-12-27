@@ -52,9 +52,16 @@ int main(void) {
     assert(song_get_arp_rhythm(0,0).mode==ARP_RHYTHM_OFF); // untagged old padding
     assert(song_get_arp_rhythm(0,0).hits==16);
     song_set_arp_rhythm(0,0,(struct arp_rhythm){ARP_RHYTHM_HIT,13,5,2});
+    assert(offsetof(struct song_data,distribution_tag)==15966);
+    song.distribution[0]=1;assert(song_get_cv_distribution(0)==0);
+    song_set_cv_distribution(0,CV_DIST_ROTATE);
+    song_set_cv_distribution(1,CV_DIST_CASCADE);
     assert(!song_snapshot_capture() && !song_undo_capture());
+    song_set_cv_distribution(0,CV_DIST_NORMAL);
     song_set_arp_rhythm(0,0,ARP_RHYTHM_DEFAULT);
     assert(!song_snapshot_restore() && song_get_arp_rhythm(0,0).hits==5);
+    assert(song_get_cv_distribution(0)==CV_DIST_ROTATE);
+    song_set_cv_distribution(0,CV_DIST_NORMAL);
     song_set_arp_rhythm(0,0,ARP_RHYTHM_DEFAULT);
     assert(!song_undo_restore() && song_get_arp_rhythm(0,0).rotation==2);
     song_copy_scene(3, 0);
@@ -63,6 +70,10 @@ int main(void) {
     memset(&song, 0, sizeof(song));
     assert(!song_load(0)); song_timer_task(); assert(loaded == 1);
     assert(song_get_arp_rhythm(3,0).mode==ARP_RHYTHM_HIT && song_get_arp_rhythm(0,0).length==13);
+    assert(song_get_cv_distribution(0)==CV_DIST_ROTATE);
+    assert(song_get_cv_distribution(1)==CV_DIST_CASCADE);
+    song.distribution[5]=9;
+    assert(song_sanitize()==1 && !song.distribution[5]);
     song.rhythms[3][0].hits=14;
     assert(song_sanitize()==1 && song_get_arp_rhythm(3,0).mode==ARP_RHYTHM_OFF);
     assert(song_get_root() == 2 && song_get_scene_root(0) == 6);

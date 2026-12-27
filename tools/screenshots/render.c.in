@@ -224,6 +224,8 @@ int song_snapshot_idle(void) { return 1; }
 int song_get_arp_enable(int s,int t) { return t==3; }
 int song_get_arp_gate_time(int s,int t) { return 12; }
 int song_get_arp_type(int s,int t) { return 0; }
+int song_get_cv_distribution(int t){return 0;}
+void song_set_cv_distribution(int t,int mode){}
 struct arp_rhythm song_get_arp_rhythm(int s,int t) {return ARP_RHYTHM_DEFAULT;}
 void song_set_arp_rhythm(int s,int t,struct arp_rhythm r) {}
 int song_get_bias_track(int s,int t) { return fx_bias[s][t]; }

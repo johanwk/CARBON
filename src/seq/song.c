@@ -148,7 +148,8 @@ struct song_data {
     // - be VERY careful that this is correct or other RAM could be overwritten
     uint8_t rhythm_tag[4];
     struct arp_rhythm rhythms[SEQ_NUM_SCENES][SEQ_NUM_TRACKS];
-    uint8_t dummy0[1023 - 4 - sizeof(struct arp_rhythm)*SEQ_NUM_SCENES*SEQ_NUM_TRACKS];
+    uint8_t distribution_tag[4], distribution[SEQ_NUM_TRACKS];
+    uint8_t dummy0[1023 - 8 - SEQ_NUM_TRACKS - sizeof(struct arp_rhythm)*SEQ_NUM_SCENES*SEQ_NUM_TRACKS];
 #ifdef SONG_NOTES_PER_SCENE
     uint8_t dummy1[329 - 7];
 #else
@@ -165,6 +166,21 @@ _Static_assert(sizeof(struct song_data) == EXT_FLASH_SONG_SIZE,
     "song_data must match the external flash song slot");
 struct song_data song;
 
+static int distribution_tagged(void) { return !memcmp(song.distribution_tag,"CVD1",4); }
+int song_get_cv_distribution(int track) {
+    return (unsigned)track < SEQ_NUM_TRACKS && distribution_tagged() &&
+        song.distribution[track] <= CV_DIST_CASCADE ? song.distribution[track] : CV_DIST_NORMAL;
+}
+void song_set_cv_distribution(int track, int mode) {
+    if((unsigned)track >= SEQ_NUM_TRACKS || (unsigned)mode > CV_DIST_CASCADE ||
+            mode == song_get_cv_distribution(track)) return;
+    if(!distribution_tagged()) {
+        memset(song.distribution,0,sizeof(song.distribution));
+        memcpy(song.distribution_tag,"CVD1",4);
+    }
+    song.distribution[track] = mode;
+    state_change_fire2(SCE_SONG_CV_DISTRIBUTION,track,mode);
+}
 // state for stuff that isn't saved in the song
 // Untagged padding is opaque until the first rhythm edit. Zero records
 // encode defaults, keeping old clear images and raw backup offsets intact.
@@ -349,6 +365,8 @@ void song_clear(void) {
     song_set_magic_range(12);  // +/- 1 octave
     song_set_magic_chance(100);  // 100% chance
     song_set_magic_notes(0);  // Auto: one note unless routed to polyphonic pitch CV
+    memset(song.distribution_tag, 0, sizeof(song.distribution_tag));
+    memset(song.distribution, 0, sizeof(song.distribution));
     memset(song.rhythm_tag, 0, sizeof(song.rhythm_tag));
     memset(song.rhythms, 0, sizeof(song.rhythms));
 
@@ -463,6 +481,9 @@ static int song_event_valid(const struct track_event *e) {
     { (field) = (def); repairs++; } } while(0)
 int song_sanitize(void) {
     int repairs = 0, scene, track, step, slot, i;
+    if(distribution_tagged()) for(track=0;track<SEQ_NUM_TRACKS;track++) {
+        SONG_FIX(song.distribution[track], CV_DIST_NORMAL, CV_DIST_CASCADE, CV_DIST_NORMAL);
+    }
     if(!(song.tempo >= MIDI_CLOCK_TEMPO_MIN && song.tempo <= MIDI_CLOCK_TEMPO_MAX + 0.1f)) {
         song.tempo = 120.0f; repairs++;
     }

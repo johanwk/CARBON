@@ -13,6 +13,7 @@ static float tempo = 120;
 float midi_clock_get_tempo(void) { return tempo; }
 void analog_out_set_cv(int out, int value) { assert(out>=0 && out<4); assert(value>=0 && value<=4095); dac[out]=value; }
 void analog_out_set_gate(int out, int gate) { assert(out>=0 && out<4); gates[out]=gate; }
+unsigned analog_out_latched_gates(void) {return gates[0]|gates[1]<<1|gates[2]<<2|gates[3]<<3;}
 void log_error(char *fmt, ...) {}
 void log_warn(char *fmt, ...) {}
 static void attack(int out, int note, int duration, int curve) {
@@ -115,6 +116,93 @@ static void poly_tests(void) {
     cvproc_set_pair_mode(0,CVPROC_MODE_NOTE);attack(0,50,4,64);
     assert(!cvstate.ramp[0].duration);
 }
+static void rotate_note(int p,int note,int id,int glide) {
+    int tag=cvproc_rotate_tag(p,(id-1)/32);
+    assert(tag);
+    queue_note(p,note|tag,id,glide,64);
+}
+static void rotate_tests(void) {
+    cvproc_set_reserved_out(-1);
+    cvproc_set_pairs(CVPROC_PAIRS_AAAA);
+    cvproc_set_pair_mode(0,CVPROC_MODE_NOTE);
+    const int pitch[]={60,64,67};
+    for(int k=0;k<12;k++) {
+        int n=pitch[k%3], jack=k%4;
+        rotate_note(0,n,k+1,0);cvproc_timer_task();
+        for(int j=0;j<4;j++) assert(!!gates[j]==(j==jack));
+        assert(cvstate.out_note[jack]==n);
+        int held=dac[jack];release(0,n,k+1);cvproc_timer_task();
+        assert(!gates[jack] && dac[jack]==held);
+    }
+    cvproc_set_pairs(CVPROC_PAIRS_AABB);
+    cvproc_set_pair_mode(1,CVPROC_MODE_NOTE);
+    rotate_note(1,60,33,6);rotate_note(0,60,1,6);cvproc_timer_task();
+    assert(gates[0] && gates[2] && !cvstate.ramp[0].duration);
+    release(0,60,1);rotate_note(0,60,2,6);cvproc_timer_task();
+    assert(!gates[0] && gates[1] && gates[2] && !gates[3]);
+    rotate_note(1,60,34,6);rotate_note(0,72,3,6);cvproc_timer_task();
+    assert(gates[3] && cvstate.ramp[0].duration);
+    int cursor=rotation[0].next;
+    rotate_note(0,88,4,0);cvproc_timer_task();assert(rotation[0].next==cursor);
+    release(0,72,3);advance(10);int32_t current=cvstate.ramp[0].current;
+    rotate_note(0,48,5,6);cvproc_timer_task();
+    assert(cvstate.ramp[0].start>=current && cvstate.ramp[0].start< cvproc_target(0,72)*65536);
+    release(0,60,1);cvproc_timer_task();assert(gates[1]);
+    cvproc_rotate_lost_off(5);assert(cvproc_rotate_pending(5));cvproc_timer_task();
+    assert(!gates[0] && gates[1] && !cvproc_rotate_pending(5));
+    pedal(0,127);release(0,60,2);cvproc_timer_task();assert(gates[1]);
+    cvproc_rotate_reset(0,1);assert(gates[1]);
+    pedal(0,0);cvproc_timer_task();assert(!gates[1]);
+    rotate_note(0,60,6,0);cvproc_rotate_reset(0,0);cvproc_timer_task();
+    assert(!gates[0] && !gates[1] && gates[2] && gates[3]);
+    cvproc_set_reserved_out(0);assert(!cvproc_rotate_tag(0,0));
+    cvproc_set_pairs(CVPROC_PAIRS_AAAA);
+    rotate_note(0,60,1,0);cvproc_timer_task();assert(gates[1]);
+    cvproc_set_reserved_out(-1);cvproc_set_pairs(CVPROC_PAIRS_ABCD);
+    assert(!cvproc_rotate_tag(0,0));
+}
+static void shift_note(int p,int note,int id,int duration) {
+    struct midi_msg m={.port=MIDI_PORT_CV_OUT,.status=MIDI_NOTE_ON|p,.cv_id=id,
+        .len=GLIDE_CV_FLAG|64,.data0=note|(duration<<7)|cvproc_rotate_tag(p,(id-1)/32),
+        .data1=100|CV_CASCADE_FLAG};
+    assert(!midi_stream_send_msg(&m));
+}
+static void cascade_tests(void) {
+    const int pitches[]={60,64,67,71,60,64,67,71};
+    cvproc_set_pairs(CVPROC_PAIRS_AAAA);advance(3);
+    for(int k=0;k<8;k++) {
+        shift_note(0,pitches[k],1,0);advance(1);
+        for(int i=0;i<4;i++) {
+            assert(!!gates[i]==(i<=k));
+            if(i<=k) assert(cvstate.out_note[i]==pitches[k-i]);
+        }
+        release(0,pitches[k],1);advance(3);assert(!analog_out_latched_gates());
+    }
+    // Same-pitch replacement with no idle tick forces a physical low.
+    shift_note(0,71,1,6);advance(1);assert(analog_out_latched_gates()==15);
+    release(0,71,1);shift_note(0,71,2,6);advance(1);assert(!analog_out_latched_gates());
+    advance(1);assert(!analog_out_latched_gates());advance(1);assert(analog_out_latched_gates()==15);
+    release(0,71,1);advance(1);assert(analog_out_latched_gates()==15);
+    release(0,71,2);shift_note(0,48,3,6);advance(1);
+    release(0,48,3);advance(5);assert(!analog_out_latched_gates()); // cancel delayed rise
+    int32_t prev=cvstate.ramp[0].current;
+    shift_note(0,84,4,6);advance(1);
+    assert(cvstate.ramp[0].start<=prev && cvstate.ramp[0].start>cvproc_target(0,48)*65536);
+    assert(cvstate.out_note[1]==48 && cvstate.ramp[1].duration);
+    cvproc_rotate_lost_off(4);advance(1);assert(!analog_out_latched_gates());
+    cvproc_set_pairs(CVPROC_PAIRS_AABB);advance(3);
+    shift_note(0,60,1,6);shift_note(1,72,33,6);advance(1);
+    assert(analog_out_latched_gates()==5 && !cvstate.ramp[0].duration);
+    pedal(0,127);release(0,60,1);release(1,72,33);advance(3);
+    shift_note(0,63,2,0);shift_note(1,74,34,0);advance(1);
+    assert(analog_out_latched_gates()==13 && cvstate.out_note[3]==72 && rotation[0].count==1);
+    pedal(0,0);advance(3);shift_note(0,67,3,0);advance(1);
+    assert(cvstate.out_note[1]==60);cvproc_rotate_reset(0,0);assert(analog_out_latched_gates()==12);
+    cvproc_set_pairs(CVPROC_PAIRS_AAAA);cvproc_set_reserved_out(1);advance(3);
+    shift_note(0,62,1,0);advance(1);release(0,62,1);advance(3);
+    shift_note(0,65,2,0);advance(1);assert(analog_out_latched_gates()==5 && cvstate.out_note[2]==62);
+    cvproc_set_reserved_out(-1);
+}
 int main(void) {
     for(int c=0;c<128;c++) {
         uint32_t prev=0; assert(glide_curve(0,c)==0);
@@ -180,6 +268,8 @@ int main(void) {
     for(int i=0;i<4;i++) assert(!cvstate.ramp[i].duration);
     assignment_tests();
     poly_tests();
+    rotate_tests();
+    cascade_tests();
     puts("glide curves/CV/queue/polyphonic voice-leading tests passed");
     return 0;
 }

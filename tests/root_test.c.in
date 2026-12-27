@@ -7,7 +7,12 @@
 int seq_engine_humanize_arp_delay(int track) {return 0;}
 int seq_engine_humanize_arp_velocity(int track,int velocity) {return velocity;}
 int seq_engine_humanize_get(int track,int param) {return 0;}
-void seq_engine_arp_start_note(int track, struct midi_msg *msg) {
+int song_get_cv_distribution(int t){return 0;}
+void cvproc_rotate_reset(int t,int p){}
+int cvproc_rotate_pending(int id){return 0;}
+void cvproc_rotate_lost_off(int id){}
+int cvproc_rotate_tag(int p,int t){return 0;}
+void seq_engine_arp_start_note(int track, struct midi_msg *msg,int rotate) {
     outproc_deliver_msg(0, track, msg, 2, 1);
 }
 void seq_engine_arp_stop_note(int track, struct midi_msg *msg) {

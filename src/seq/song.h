@@ -29,6 +29,9 @@
 #include <stddef.h>
 
 // note modes
+enum { CV_DIST_NORMAL, CV_DIST_ROTATE, CV_DIST_CASCADE };
+int song_get_cv_distribution(int track);
+void song_set_cv_distribution(int track, int mode);
 enum { ARP_RHYTHM_OFF, ARP_RHYTHM_MUTE, ARP_RHYTHM_HIT };
 struct arp_rhythm {
     uint8_t mode, length, hits, rotation;

@@ -58,7 +58,7 @@ struct arp_state {
     uint8_t pending_delay[ARP_MAX_PLAYING_NOTES];
     uint8_t playing_velocity[ARP_MAX_PLAYING_NOTES];
     int8_t playing_port[ARP_MAX_PLAYING_NOTES];
-    uint8_t fresh_pending;
+    uint8_t fresh_pending, rotate_pending, cascade_pending;
     uint8_t rhythm_phase, inhibit_attack;
     int group_delay;  // -1 until first eligible attack in this interpreter pass
     uint8_t playing_note_count;  // number of playing notes
@@ -202,7 +202,17 @@ void arp_init(void) {
     }
 }
 
+static int arp_repeat(int type) {
+    return type>=ARP_TYPE_REPEAT1_0 && type<ARP_TYPE_UP_LOW1;
+}
+void arp_reset_distribution(int track) {
+    if((unsigned)track>=SEQ_NUM_TRACKS) return;
+    astate[track].rotate_pending=astate[track].cascade_pending=0;
+    cvproc_rotate_reset(track,0);
+}
+
 void arp_reset_rhythm(int track) {
+    arp_reset_distribution(track);
     if(track >= 0 && track < SEQ_NUM_TRACKS) astate[track].rhythm_phase = 0;
 }
 
@@ -281,7 +291,9 @@ void arp_run(int tick_count) {
                 struct midi_msg msg;
                 midi_utils_enc_note_on(&msg, astate[track].playing_port[i], 0,
                     astate[track].playing_notes[i], astate[track].playing_velocity[i]);
-                seq_engine_arp_start_note(track, &msg);
+                int mode = (astate[track].cascade_pending & (1u<<i)) ? CV_DIST_CASCADE :
+                    (astate[track].rotate_pending & (1u<<i)) ? CV_DIST_ROTATE : CV_DIST_NORMAL;
+                seq_engine_arp_start_note(track, &msg, mode);
             }
         }
         // sequencer is running
@@ -311,6 +323,7 @@ void arp_set_seq_enable(int enable) {
             astate[track].seq_enable = 1;
         }
         else {
+            if(astate[track].seq_enable) arp_reset_distribution(track);
             astate[track].seq_enable = 0;
         }
     }
@@ -334,6 +347,7 @@ void arp_set_arp_enable(int track, int enable) {
     else {
         arp_clear_input(track);
         arp_stop_all_notes(track);
+        arp_reset_distribution(track);
         astate[track].arp_enable = 0;
     }
 }
@@ -383,7 +397,10 @@ void arp_handle_input(int track, struct midi_msg *msg) {
             // if this is our first note then we need to reset the
             // freerunning clock counter so we start playing right away
             if(astate[track].held_note_count == 1) {
-                if(!astate[track].seq_enable) arp_reset_rhythm(track);
+                if(!astate[track].seq_enable) {
+                    astate[track].rhythm_phase=0;
+                    cvproc_rotate_reset(track,1);
+                }
                 astate[track].freerun_clock_count = 0;
             }
             break;
@@ -421,6 +438,7 @@ void arp_set_type(int track, int type) {
         return;
     }
     if(astate[track].chord_mode) arp_stop_all_notes(track);
+    if(arp_repeat(astate[track].type)!=arp_repeat(type)) arp_reset_distribution(track);
     if(astate[track].type != type) arp_cancel_pending(track);
     astate[track].type = type;
     arp_reset_program(track);
@@ -995,7 +1013,13 @@ void arp_start_note(int track, int note) {
             astate[track].playing_port[i] = port;
             astate[track].fresh_pending |= 1u << i;
             midi_utils_enc_note_on(&msg, port, 0, note, velocity);
-            if(!delay) seq_engine_arp_start_note(track, &msg);
+            int mode = !astate[track].chord_mode && !arp_repeat(astate[track].type) &&
+                song_get_track_type(track)!=SONG_TRACK_TYPE_DRUM ? song_get_cv_distribution(track) : CV_DIST_NORMAL;
+            astate[track].rotate_pending &= ~(1u<<i);
+            astate[track].cascade_pending &= ~(1u<<i);
+            if(mode==CV_DIST_ROTATE) astate[track].rotate_pending |= 1u<<i;
+            if(mode==CV_DIST_CASCADE) astate[track].cascade_pending |= 1u<<i;
+            if(!delay) seq_engine_arp_start_note(track, &msg, mode);
             astate[track].playing_notes[i] = note;
             astate[track].playing_note_count ++;
             astate[track].play_note_timeout = astate[track].gate_time;
