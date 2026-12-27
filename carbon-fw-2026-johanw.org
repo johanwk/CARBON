@@ -234,6 +234,13 @@ changes). The hold then shows the scene's settings for all six tracks:
 Step Edit works as in the original firmware, with more event types and an
 expanded display.
 
+** Unison notes on CV tracks
+
+If either track output is CV/Gate, you can add or dial several Note slots
+on the same step to the same pitch. For example, use four identical notes
+with AAAA to play four oscillators in unison. A simultaneous MIDI output
+also receives the repeated notes. MIDI-only tracks retain pitch skipping.
+
 ** Drum tracks
 
 A track set to DRUM (Tonality menu, Track Type) is treated as a drum kit:

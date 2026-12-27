@@ -98,6 +98,26 @@ static void setup(void) {
     memset(events, 0, sizeof(events)); count = running = undo_captures = undo_busy = 0;
     for(i = 0; i < SEQ_TRACK_POLY; i ++) sedits.playing_notes[i] = -1;
 }
+static int cv_map = -1;
+int song_get_midi_port_map(int track, int map) {
+    return map == cv_map ? MIDI_PORT_CV_OUT : 0;
+}
+static void test_unison_edits(void) {
+    for(cv_map = -1; cv_map < SEQ_NUM_TRACK_OUTPUTS; cv_map++) {
+        setup(); running = 1; sedits.event_pos = 1;
+        events[0] = (struct track_event){.type=SONG_EVENT_NOTE,.data0=STEP_EDIT_NEW_NOTE,.data1=100,.length=24};
+        step_edit_adjust_note(1,0);
+        assert(events[1].type == SONG_EVENT_NOTE);
+        assert(events[1].data0 == STEP_EDIT_NEW_NOTE + (cv_map < 0));
+        for(int dir = -1; dir <= 1; dir += 2) {
+            events[1].data0 = STEP_EDIT_NEW_NOTE - dir;
+            step_edit_adjust_note(dir,0);
+            assert(events[1].data0 == STEP_EDIT_NEW_NOTE + (cv_map < 0 ? dir : 0));
+            assert(events[0].data0 == STEP_EDIT_NEW_NOTE);
+        }
+    }
+    cv_map = -1;
+}
 static void test_glide_editor(void) {
     setup();
     events[0]=(struct track_event){.type=SONG_EVENT_INTERNAL_CC,.data0=34,.data1=8};
@@ -653,6 +673,7 @@ int main(void) {
     test_step_edit_euclid();
     test_region_to_third_view();
     test_expanded_details();
+    test_unison_edits();
     test_group_transpose_notes_only();
     test_undo_preserves_editor();
     test_step_visit_undo();

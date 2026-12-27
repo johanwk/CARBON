@@ -164,6 +164,14 @@ void step_edit_remove_recording_note(int note);
 int step_edit_get_num_recording_notes(void);
 int step_edit_does_step_contain_event(int type, int data0);
 
+// A CV group can play the same pitch on several physical voices.
+static int step_edit_has_cv_output(void) {
+    for(int out = 0; out < SEQ_NUM_TRACK_OUTPUTS; out++) {
+        if(song_get_midi_port_map(sedits.track, out) == MIDI_PORT_CV_OUT) return 1;
+    }
+    return 0;
+}
+
 // init the step edit mode
 void step_edit_init(void) {
     step_details_preference=0;
@@ -1129,8 +1137,8 @@ void step_edit_adjust_step(int change, int mode, int single, int shift) {
         else {
             // create a new note
             event.type = SONG_EVENT_NOTE;
-            // prevent inserting a duplicate value on another slot
-            if(step_edit_does_step_contain_event(SONG_EVENT_NOTE, STEP_EDIT_NEW_NOTE) != -1) {
+            if(!step_edit_has_cv_output() &&
+                    step_edit_does_step_contain_event(SONG_EVENT_NOTE, STEP_EDIT_NEW_NOTE) != -1) {
                 event.data0 = STEP_EDIT_NEW_NOTE + 1;
             }
             else {
@@ -1173,8 +1181,8 @@ void step_edit_adjust_step(int change, int mode, int single, int shift) {
                     // note
                     if(event.type == SONG_EVENT_NOTE) {
                         event.data0 += change;
-                        // the new value would collide with another slot
-                        if(step_edit_does_step_contain_event(SONG_EVENT_NOTE, event.data0) != -1) {
+                        if(!step_edit_has_cv_output() &&
+                                step_edit_does_step_contain_event(SONG_EVENT_NOTE, event.data0) != -1) {
                             if(change > 0) {
                                 event.data0 ++;
                             }
