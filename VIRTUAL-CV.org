@@ -1,0 +1,99 @@
+#+title: CARBON — Virtual CV implementation briefing and record
+#+TODO: TODO NEXT WAIT | DONE
+
+* Goal
+Mirror the four physical commanded CVs and gates over USB to software
+modulars while keeping the physical patch, normal MIDI and Remote LCD live.
+Transmit the results of allocation, Rotate, Cascade and interrupted glide,
+not a reconstruction from notes. Distinguish commanded codes, calibrated
+voltage estimates and measured outputs. No hardware changes or song fields.
+Record evidence and remaining limits under each milestone. Player flashes.
+
+* DONE V0 — feasibility
+Inspect cable mapping, port conflicts, USB event framing, endpoint budget,
+queues, timebase, gate edges, DAC representation, SRAM and host access.
+Choose a bounded, opt-in protocol or stop if music traffic cannot be protected.
+** Evidence and decision
+- CoreMIDI enumerated CARBON Ports 1, 2 and 3. Four seconds of passive
+  listening on 2/3 returned no traffic: availability, not a throughput test.
+  =src/config.h= and =iface_midi_router.c=: third device output is not a
+  sequencer track destination but carries USB host input in interface mode.
+  Only stream in powered sequencer mode with USB configured.
+- =main.c= services the CV engine every second 500 us tick. Read the same
+  desired codes/gates as Scope immediately afterwards. Not electrical
+  measurements. V/Oct conversion needs scaling and calibration review in V2.
+- =usbd_midi.c=: three cables share one 64-byte bulk IN endpoint, 64-event
+  ring and 256-byte transfer buffer. SOF starts transfers; DataIn chains
+  them. One 64-byte packet/ms is a useful comparison, not a guaranteed rate
+  or hard USB ceiling. LCD alone at 48 MIDI bytes/ms can use roughly that
+  much before padding. V1 adds 7 kB/s nominal, 28 kB/s worst case including
+  event framing. Simultaneous peak loads require hardware measurement.
+- Decision: proceed with diagnostic V1. Append seven events atomically after
+  existing traffic only at <=16 queued events, so at most 23 after insertion.
+  No new large queue. Congestion drops the frame, retries latest state next
+  tick, never blocks. Edges shorter than a tick or during congestion can be
+  lost. A stalled endpoint can delay already published frames. No claim of
+  lossless delivery or measured jitter. V2 must demonstrate headroom.
+
+* DONE V1 — diagnostic stream
+Add persistent SYS USB CV, default Off. Send four 12-bit targets and four
+gates, sequence and timing information. Aim for 250 Hz plus gate changes.
+Bound work and backlog; expose loss, protect musical MIDI. Supply a read-only
+Python receiver with decoding, timing and capture diagnostics. Test framing,
+overload, settings and disabled behaviour. Build with Remote LCD and document.
+** Protocol and validation record
+SYS → USB CV uses config word 9, tagged On; default Off. Cable 2 (Port 3),
+CIN 4 x6 then 7. Full 21-byte SysEx, hex constants and named data fields:
+#+begin_example
+F0 00 01 72 49 63 01 seq t2 t1 t0 gates Ah Al Bh Bl Ch Cl Dh Dl F7
+#+end_example
+Seven-bit chunks high first. seq counts attempts mod 128, including drops;
+t is ms mod 65536 since stream start. Gates A–D bits 0–3. CV codes 0–4095.
+Every fourth tick plus any gate change, at most one frame per ms. Use
+sequence and timestamp together: exact multiples of 128 losses can alias.
+Host time is polling time, not a measurement of one-way USB latency.
+
+Host suite passed: production C framing to Python, wrap, cadence, gate
+edges, congestion, preference and disabled state. Build left 4560 bytes
+ordinary headroom (-8). Both LCD and USB CV symbols present. Receiver
+opened Port 3; post-flash captures are recorded below. No Rack plugin in V1.
+#+begin_src sh
+/tmp/carbon-lcd/bin/python tools/virtual_cv.py --seconds 10
+/tmp/carbon-lcd/bin/python tools/virtual_cv.py --seconds 30 --csv > /tmp/carbon-cv.csv
+#+end_src
+* NEXT V2 — hardware validation (partial)
+** DONE Song 19, Track 1, steps 33–35: live Port 3 observations
+- Early captures showed discontinuities, including a 2649 ms device-time
+  jump between the first two frames and three 5 ms intervals with sequence
+  increments of two. Cause unknown. A simultaneous 15 s capture received
+  3777 CV frames and 128304 LCD bytes, with one large discontinuity.
+- Subsequent tests discarded the first 0.5 s. Arp off, step 33 Gli 1/4,
+  curve 64: 2887 frames, linear transition about 600 ms. Arp on, Cascade:
+  3179 frames, 47 attacks, 46/46 exact shifts without local glide.
+- Track 2 as Bias source, CCi 34=6 and 35=64: 3169 frames, 47 attacks,
+  46 measured gates of 88 ms. Fit each jack's linear slope from attack to
+  next attack and extrapolate to 600 ms. All 45 adjacent target comparisons
+  matched B/C/D to prior A/B/C within 3 codes. No sequence gaps or device
+  intervals above 4 ms in these three steady-state captures. Not a guarantee.
+** TODO Reproduce startup and reconnect gaps
+Capture from the first frame, not after warm-up. Repeat port open/close,
+USB disconnect/reconnect and USB CV Off/On. Separate timestamp resets from
+wraps and record first-frame age, gaps and time to resume. Check gate safety.
+** TODO Stress shared endpoint and timing
+Use the CSV command above for equal runs with LCD off, Scope active, then
+repeated Shift+Song Mode redraws and dense musical MIDI. Compare sequence
+gaps, device intervals, host interarrival jitter and missed edges. Check
+stop, short gates, Rotate and unison, CPU margin and physical gate timing.
+Agree voltage reference and scaling before Rack playback.
+* TODO V3 — VCV Rack input
+Verify the selected backend accepts the chosen packet format. Build an
+original four CV/four gate module with device selection, connection/loss
+indication, documented voltage reference, bounded timestamp interpolation
+and disconnect gate safety. Keep MIDI I/O off the audio thread. Test multiple
+sample rates and save/reload. Compare live patch with physical reference.
+* TODO V4 — clock and transport
+Version the protocol for clock, run and reset. Define PPQ, start vs continue,
+external sync and pulse widths; test ordering across wrap, stops and loss.
+* TODO Optional V5 — independent virtual signals
+Only after V4 review: assess per-track virtual voices, Bias, Euclidean pulses,
+Root, Magic and scene signals against bandwidth and realtime budgets.
