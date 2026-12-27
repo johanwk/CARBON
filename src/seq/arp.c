@@ -59,6 +59,7 @@ struct arp_state {
     uint8_t playing_velocity[ARP_MAX_PLAYING_NOTES];
     int8_t playing_port[ARP_MAX_PLAYING_NOTES];
     uint8_t fresh_pending;
+    uint8_t rhythm_phase, inhibit_attack;
     int group_delay;  // -1 until first eligible attack in this interpreter pass
     uint8_t playing_note_count;  // number of playing notes
     int play_note_timeout;  // tick timeout for playing note
@@ -201,6 +202,38 @@ void arp_init(void) {
     }
 }
 
+void arp_reset_rhythm(int track) {
+    if(track >= 0 && track < SEQ_NUM_TRACKS) astate[track].rhythm_phase = 0;
+}
+
+// Match pattern.c: positive rotation delays hits. Count intervals, not notes.
+static int arp_rhythm_allows(struct arp_rhythm r, int position) {
+    int rel = (position + r.length - r.rotation) % r.length;
+    return r.mode == ARP_RHYTHM_OFF || (rel * r.hits) % r.length < r.hits;
+}
+
+static void arp_interval(int track) {
+    struct arp_state *a = &astate[track];
+    struct arp_rhythm r = song_get_arp_rhythm(seq_engine_get_current_scene(), track);
+    int allow = arp_rhythm_allows(r, a->rhythm_phase);
+    if(a->seq_enable || a->held_note_count)
+        a->rhythm_phase = (a->rhythm_phase + 1) % r.length;
+    if(!a->held_note_count) {
+        if(a->playing_note_count) arp_stop_all_notes(track);
+        arp_reset_program(track);
+        return;
+    }
+    if(!allow) {
+        // Close the previous group (including unheard delays) even if we
+        // skip the interpreter's usual AP_PLAY_NOTE_AND_WAIT release.
+        arp_stop_all_notes(track);
+        if(r.mode == ARP_RHYTHM_HIT) return;
+    }
+    a->inhibit_attack = !allow;
+    arp_execute_step(track);
+    a->inhibit_attack = 0;
+}
+
 // run the arp - called on each clock tick
 void arp_run(int tick_count) {
     int track;
@@ -215,6 +248,7 @@ void arp_run(int tick_count) {
             if(astate[track].pending_delay[i]) pending |= 1u << i;
         // sequencer position was reset
         if(tick_count == 0) {
+            arp_reset_rhythm(track);
             arp_cancel_pending(track);
             pending = 0;
             astate[track].seq_clock_count = 0;
@@ -232,18 +266,7 @@ void arp_run(int tick_count) {
             // run the step
             if((astate[track].seq_enable && astate[track].seq_clock_count == 0) ||
                     (!astate[track].seq_enable && astate[track].freerun_clock_count == 0)) {
-                // no notes are held down
-                if(astate[track].held_note_count == 0) {
-                    if(astate[track].playing_note_count > 0) {
-                        arp_stop_all_notes(track);
-                    }
-                    arp_reset_program(track);
-                }
-                // run the step
-                else {
-                    // Slot reuse during this pass must not age new attacks.
-                    arp_execute_step(track);
-                }
+                arp_interval(track);
             }
             // timeout notes
             else {
@@ -302,6 +325,7 @@ void arp_set_arp_enable(int track, int enable) {
 
     // start
     if(enable) {
+        if(!astate[track].arp_enable) arp_reset_rhythm(track);
         arp_clear_input(track);
         arp_reset_program(track);
         astate[track].arp_enable = 1;
@@ -359,6 +383,7 @@ void arp_handle_input(int track, struct midi_msg *msg) {
             // if this is our first note then we need to reset the
             // freerunning clock counter so we start playing right away
             if(astate[track].held_note_count == 1) {
+                if(!astate[track].seq_enable) arp_reset_rhythm(track);
                 astate[track].freerun_clock_count = 0;
             }
             break;
@@ -421,6 +446,7 @@ void arp_set_speed(int track, int speed) {
     }
     int chord = speed == SEQ_UTILS_ARP_CHORD;
     if(chord != astate[track].chord_mode) {
+        arp_reset_rhythm(track);
         // Retain input ownership: live keys and sequencer tails still have
         // matching releases pending. Clearing here lets an old release remove
         // a newer same-pitch input after returning to ordinary arp playback.
@@ -944,6 +970,7 @@ int arp_find_random_note(int track, int note) {
 // start a note playing
 void arp_start_note(int track, int note) {
     if(chord_collect_track == track) {arp_collect_chord_note(note);return;}
+    if(astate[track].inhibit_attack) return;
     struct midi_msg msg;
     int i;
     // Preserve legacy arp octave wrapping; named roots retain signed pitch.

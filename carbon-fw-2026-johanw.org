@@ -812,6 +812,39 @@ arpeggio; a longer Arp Gate alone does not hold the input longer. Note
 delays and ratchets are ignored for arp input. Humanize can vary arp
 velocity and timing.
 
+** Euclidean Arp
+
+Hold Arp to open its menu. Hold or sequence C E G, choose Up 1 at 1/16,
+set =Arp Rhythm= to =Mute=, then reduce =Euc Hits= from 16/16 to 8/16.
+Try =Hit= instead, or turn =Euc Rotation= one click to move the hits later.
+
+In the track CV Scope display, press *Shift+Arp* to open the Arp menu
+without leaving the curves. Turn *Start* to select a parameter and *Length*
+to change it. Press *Shift+Arp* again to return to page navigation.
+
+#+begin_example
+Arp interval   1 2 3 4 5 6 7 8
+Off            C E G C E G C E
+Mute           C . G . E . C .
+Hit            C . E . G . C .
+#+end_example
+
+- =Mute= advances the pitch program through rests. =Hit= waits for an
+  allowed interval to advance. Native Repeat rests still apply; a group
+  of simultaneous Repeat notes passes or rests together. Chord bypasses it.
+- =Euc Length= counts 1–64 Arp intervals, independent of the held chord and
+  track motion. =Euc Hits= counts permitted intervals, not a percentage.
+  Zero silences attacks; full passes all. Shortening caps Hits and wraps
+  Rotation; increasing Length keeps Hits. Rotation wraps within the cycle.
+- Settings are saved per scene and track. Defaults: Off, 16/16, rotation 0.
+  At 16/16 changing mode alone makes no audible difference.
+- While running, the rhythm advances even during gaps in the chord input.
+  With transport stopped, the first key of a new phrase starts position 1.
+  Transport reset, scene entry, restore, Arp enable and entering/leaving
+  Chord restart the rhythm. Type and ordinary rate edits keep its phase.
+- A rest ends the preceding Arp articulation and cancels unheard delays.
+  Humanize and Bias glide (CCi 34/35) apply to permitted attacks as usual.
+  Shift+Pattern, Shift+Transpose and CCi 28/29 still mask sequencer input.
 ** Chord mode
 
 Turn Arp Speed past =1/1= to =Chord=. Each step's notes then trigger up to

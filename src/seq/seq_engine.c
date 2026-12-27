@@ -553,6 +553,7 @@ static int seq_engine_checkpoint_apply(int undo) {
         arp_set_speed(track, seq_engine_get_internal_cc(track, MIDI_CTRL_CC_ARP_SPEED, song_get_arp_speed(sestate.scene_current,track)));
         arp_set_gate_time(track, seq_engine_get_internal_cc(track, MIDI_CTRL_CC_ARP_GATE_TIME, song_get_arp_gate_time(sestate.scene_current,track)));
         arp_align_rate(track);
+        arp_reset_rhythm(track);
     }
     state_change_fire1(SCE_ENG_CURRENT_SCENE, sestate.scene_current);
     state_change_fire1(SCE_ENG_KBTRANS, sestate.kbtrans);
@@ -3045,6 +3046,7 @@ int seq_engine_change_scene_synced(void) {
         // update outproc for tonality and transpose
         outproc_pitch_changed(sestate.scene_current, track);
         // update arp settings for new scene
+        arp_reset_rhythm(track);
         arp_set_arp_enable(track,
             song_get_arp_enable(sestate.scene_current, track));
         arp_set_type(track,

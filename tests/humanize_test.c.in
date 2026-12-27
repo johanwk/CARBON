@@ -338,6 +338,15 @@ static void arp_humanize(void) {
     assert(!wires && astate[0].held_note_count==1);arp_clear_input(0);assert(!wires);
 }
 int main(void) {
+    for(int mode=1;mode<=2;mode++) {
+        arp_setup_human(1);astate[0].step_size=1;
+        test_rhythm=(struct arp_rhythm){mode,2,1,0};
+        arp_run(1);assert(!wires && astate[0].pending_delay[0]);
+        uint32_t seed=sestate.humanize_random[0];
+        arp_run(2);assert(!wires && !astate[0].playing_note_count);
+        assert(seed==sestate.humanize_random[0]);
+    }
+    test_rhythm=ARP_RHYTHM_DEFAULT;
     arp_humanize();
     primitives();shared_timing();varied_notes();bypasses();release_ownership();boundaries();
     puts("humanize tests passed");return 0;

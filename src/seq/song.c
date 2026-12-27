@@ -146,11 +146,12 @@ struct song_data {
 
     // dummy padding - to make it an even number of 4096 byte sectors in the flash
     // - be VERY careful that this is correct or other RAM could be overwritten
+    uint8_t rhythm_tag[4];
+    struct arp_rhythm rhythms[SEQ_NUM_SCENES][SEQ_NUM_TRACKS];
+    uint8_t dummy0[1023 - 4 - sizeof(struct arp_rhythm)*SEQ_NUM_SCENES*SEQ_NUM_TRACKS];
 #ifdef SONG_NOTES_PER_SCENE
-    uint8_t dummy0[1023];
     uint8_t dummy1[329 - 7];
 #else
-    uint8_t dummy0[1023];
     uint8_t dummy1[1024];
     uint8_t dummy2[1024];
     uint8_t dummy3[1024];
@@ -165,6 +166,29 @@ _Static_assert(sizeof(struct song_data) == EXT_FLASH_SONG_SIZE,
 struct song_data song;
 
 // state for stuff that isn't saved in the song
+// Untagged padding is opaque until the first rhythm edit. Zero records
+// encode defaults, keeping old clear images and raw backup offsets intact.
+_Static_assert(sizeof(struct arp_rhythm) == 4, "rhythm record layout");
+static int rhythm_valid(struct arp_rhythm r) {
+    return r.mode <= ARP_RHYTHM_HIT && r.length && r.length <= 64 &&
+        r.hits <= r.length && r.rotation < r.length;
+}
+static int rhythm_tagged(void) { return !memcmp(song.rhythm_tag, "EAR1", 4); }
+struct arp_rhythm song_get_arp_rhythm(int scene, int track) {
+    if((unsigned)scene < SEQ_NUM_SCENES && (unsigned)track < SEQ_NUM_TRACKS && rhythm_tagged()) {
+        struct arp_rhythm r = song.rhythms[scene][track];
+        if(rhythm_valid(r)) return r;
+    }
+    return ARP_RHYTHM_DEFAULT;
+}
+void song_set_arp_rhythm(int scene, int track, struct arp_rhythm r) {
+    if((unsigned)scene >= SEQ_NUM_SCENES || (unsigned)track >= SEQ_NUM_TRACKS || !rhythm_valid(r)) return;
+    if(!rhythm_tagged()) {
+        memset(song.rhythms, 0, sizeof(song.rhythms));
+        memcpy(song.rhythm_tag, "EAR1", 4);
+    }
+    song.rhythms[scene][track] = r;
+}
 #define SONG_IO_STATE_IDLE 0
 #define SONG_IO_STATE_LOAD 1
 #define SONG_IO_STATE_SAVE 2
@@ -325,6 +349,8 @@ void song_clear(void) {
     song_set_magic_range(12);  // +/- 1 octave
     song_set_magic_chance(100);  // 100% chance
     song_set_magic_notes(0);  // Auto: one note unless routed to polyphonic pitch CV
+    memset(song.rhythm_tag, 0, sizeof(song.rhythm_tag));
+    memset(song.rhythms, 0, sizeof(song.rhythms));
 
     // song list
     for(i = 0; i < SEQ_SONG_LIST_ENTRIES; i ++) {
@@ -499,6 +525,11 @@ int song_sanitize(void) {
             SONG_FIX(t->arp_enable, 0, 1, 0);
             for(i = 0; i < SEQ_NUM_TRACK_OUTPUTS; i++)
                 SONG_FIX(song.scene_midi_program[scene][track][i], SONG_MIDI_PROG_NULL, 127, SONG_MIDI_PROG_NULL);
+            struct arp_rhythm *r = &song.rhythms[scene][track];
+            if(rhythm_tagged() && !rhythm_valid(*r) && (r->mode || r->length || r->hits || r->rotation)) {
+                *r = (struct arp_rhythm){0};
+                repairs++;
+            }
             SONG_FIX(song.euclidean_density[scene][track], SEQ_EUCLIDEAN_DENSITY_MIN,
                 SEQ_EUCLIDEAN_DENSITY_MAX, SEQ_EUCLIDEAN_DENSITY_DEFAULT);
             SONG_FIX(song.euclidean_rotation[scene][track], SEQ_EUCLIDEAN_ROTATION_MIN,
@@ -594,6 +625,7 @@ void song_copy_scene(int dest, int src) {
         song_set_bias_track(dest, track, song_get_bias_track(src, track));
         song_set_motion_start(dest, track, song_get_motion_start(src, track));
         song_set_motion_length(dest, track, song_get_motion_length(src, track));
+        song.rhythms[dest][track] = song.rhythms[src][track];
         song_set_euclidean_density(dest, track,
             song_get_euclidean_density(src, track));
         song_set_euclidean_rotation(dest, track,

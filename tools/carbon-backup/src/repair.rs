@@ -23,6 +23,15 @@ pub fn repair(data:&[u8])->Result<(Vec<u8>,Vec<String>),String>{
    out.push(format!("Track {} step {} slot {}: {} data {} {} {} -> Empty",i/384+1,(i/6)%64+1,i%6+1,kind_name(e[0]),e[1],e[2],e[3]));
    d[o..o+6].copy_from_slice(&EMPTY);}}
  out.extend(song::repair_fields(&mut d,&defaults));
+ // EAR1 occupies previously opaque 1.39 padding. Zero means Off, 16/16.
+ if &d[15818..15822] == b"EAR1" {
+  for (i, r) in d[15822..15966].chunks_exact_mut(4).enumerate() {
+   if r != [0;4] && (r[0]>2 || !(1..=64).contains(&r[1]) || r[2]>r[1] || r[3]>=r[1]) {
+    r.fill(0);
+    out.push(format!("Scene {} track {}: invalid Arp rhythm -> Off",i/6+1,i%6+1));
+   }
+  }
+ }
  restore::validate_source(&d)?;song::validate(&d)?;
  Ok((d,out))
 }
@@ -35,6 +44,16 @@ pub fn check(data:&[u8])->Vec<String>{
  use super::*;
  fn good()->Vec<u8>{defaults().unwrap()}
  #[test]fn valid_song_unchanged(){let d=good();let(r,msgs)=repair(&d).unwrap();assert_eq!(r,d);assert!(msgs.is_empty());}
+ #[test]fn arp_rhythm_round_trip_and_repair(){
+  let mut d=good();
+  d[15818..15822].copy_from_slice(b"EAR1");
+  d[15822..15826].copy_from_slice(&[2,13,5,2]);
+  let doc=crate::document::export(&d,1).unwrap();
+  assert_eq!(crate::document::import(&doc).unwrap().1,d);
+  d[15962..15966].copy_from_slice(&[1,8,9,0]);
+  let (r,msgs)=repair(&d).unwrap();assert_eq!(msgs.len(),1);
+  assert_eq!(&r[15962..15966],&[0;4]);assert_eq!(&r[15822..15826],&[2,13,5,2]);
+ }
  #[test]fn repairs_device_findings(){
   let mut d=good();
   // Note with pitch above 127 (shown as "D18" on CARBON), track 1 step 5 slot 1.

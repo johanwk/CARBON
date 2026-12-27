@@ -60,7 +60,11 @@
 #define PANEL_MENU_TONALITY_SCENE_ROOT1 9
 #define PANEL_MENU_TONALITY_SCENE_ROOT6 14
 // arp
-#define PANEL_MENU_ARP_NUM_SUBMODES 3
+#define PANEL_MENU_ARP_NUM_SUBMODES 7
+#define PANEL_MENU_ARP_RHYTHM 3
+#define PANEL_MENU_ARP_LENGTH 4
+#define PANEL_MENU_ARP_HITS 5
+#define PANEL_MENU_ARP_ROTATION 6
 #define PANEL_MENU_ARP_TYPE 0  // per scene / track
 #define PANEL_MENU_ARP_SPEED 1  // per scene / track
 #define PANEL_MENU_ARP_GATE_TIME 2  // per scene / track

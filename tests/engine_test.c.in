@@ -44,6 +44,7 @@ void seq_ctrl_reset_pos(void) {}
 void metronome_run(int tick) {}
 #ifndef CARBON_TEST_PITCH
 void arp_run(int tick) {}
+void arp_reset_rhythm(int track) {}
 int arp_chord_enabled(int track) {return 0;}
 void arp_play_chord(int track,const int *notes,int count,int velocity,int gate_ticks) {}
 #endif

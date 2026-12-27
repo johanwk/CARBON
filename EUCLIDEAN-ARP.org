@@ -1,0 +1,141 @@
+#+title: CARBON — Euclidean Arp implementation record
+#+TODO: TODO NEXT WAIT | DONE
+#+STARTUP: overview
+
+* Scope and status
+Implementation baseline: =work/chord-dial= at =e0d56f1= (CV unison).
+E1/E2 implemented together. Basic hardware checks passed; musical and timing checks remain open.
+DONE below covers implementation and host checks; physical checks remain WAIT.
+Mark each task DONE only after checking its acceptance criteria. Under the
+task, record the actual change, rationale for deviations, tests and result,
+and commit if available. Keep hardware observations separate from host results.
+
+* DONE Record musical decisions
+- Use explicit Hits, not percentages. A player can dial in 5/13 directly.
+- During transport playback, advance rhythm on every ordinary Arp interval,
+  even without held notes. Chord gaps must not restart the rhythm.
+- Offer both Mute (pitch continues) and Hit (advance on permitted intervals).
+  Mute can select a subset of chord tones; Hit preserves melodic order.
+- Default to Off, 16 hits in 16 intervals, rotation 0. Enabling the feature
+  alone must not impose a rhythm; the player chooses the first subtraction.
+
+* E1 — Rhythm and articulation
+** DONE Specify and test the rhythm calculation
+Use independent Length 1–64, Hits 0–Length and Rotation 0–Length−1. Match
+=src/seq/pattern.c= spacing and positive rotation (later), not its percentage
+conversion or its 100% fallback to the sequencer pattern. Calculate one
+position at a time; no rhythm buffer. Test lengths 1 and 64, zero/full hits,
+wrap, rotation and hit totals. Define edit behaviour before wiring controls:
+proposed rule is clamp Hits and wrap Rotation and phase on length reduction.
+
+** DONE Add per-track phase to the ordinary Arp clock
+In =arp_run()= consume one rhythm position per scheduled interval, not per
+pitch, MIDI tick, sequencer step or interpreter instruction. Keep phase
+separate from =arp_reset_program()=. Test empty intervals, chord changes,
+motion wrap and an external-clock run against the same interval trace.
+
+** DONE Verify phase transitions and free-running input
+Proposed resets: transport position zero, genuine Arp enable, scene entry,
+restoration, Chord transition, and first key of a new stopped-transport
+phrase. Preserve phase on Continue without reset, ordinary parameter refresh,
+type, speed, Hits and Rotation edits. Keep existing rate alignment. Check
+stop to free-run, mute/unmute and repeated enable notifications explicitly.
+
+** DONE Implement Mute and Hit without changing native programs
+On a masked interval Mute runs the interpreter but inhibits new attacks;
+Hit skips the interpreter advance. Never search forward for a note. An
+allowed interval can still be a native rest. Gate all Repeat notes together;
+never consume positions during =arp_play_chord()= voicing collection. Bypass
+Arp Speed =Chord= initially. Verify ranges, Random, Repeat rests, held-note
+snapshot changes and unchanged Off and full-hit playback.
+
+Use this supplied decision sequence to isolate interpreter semantics from
+Euclidean spacing (it is not an expected 4/8 Euclidean pattern):
+#+begin_example
+Pitch     C E G C E G C E
+Allow     X . X . . X . X
+Mute      C . G . . G . E
+Hit       C . E . . G . C
+#+end_example
+
+** DONE Close gates and cancel unheard attacks on rests
+A masked interval is a rest, not a tie. Preserve release work normally done
+by =AP_PLAY_NOTE_AND_WAIT= even when Hit skips execution. End outstanding
+Arp articulation, cancel pending attacks before they mature, and leave held
+input intact. Allocate no silent Arp slot and request no Humanize or glide
+for a masked attack. Test short/long gates, delay ties, repeated notes,
+damper, disable, mute, stop/reset and scene changes. No unmatched releases.
+
+** DONE Verify emitted attacks on MIDI and CV
+Trace immediate and matured attacks through =seq_engine_arp_start_note()=;
+verify matching releases via =seq_engine_arp_stop_note()=. Local Gli stays
+ignored; CCi 34/35 apply at emission. Check simultaneous MIDI/CV, rejected
+pitches, queue pressure and unchanged Normal voice leading. An allowed
+interval is not proof that CV accepted an attack. Future distribution must
+use the accepted final pitch, not the mask cursor or pending slot.
+
+* E2 — Persistence, controls and delivery
+** DONE Review and protect the song layout before writing settings
+Check =song.c=, backup/repair fixtures and host round trips. Proposed layout:
+four bytes per scene/track (144 bytes total) from reserved padding, with
+versioned or tagged detection. Verify old offsets, final token and slot size;
+old padding must not activate the mask. Record layout and migration choice.
+
+** DONE Persist settings and check restoration
+Implement new/old song defaults, invalid-value repair, scene copy, save/load,
+Snapshot and Undo. Test malformed and stale padding, round trips and restored
+playback. Save settings, not runtime phase. Record host backup compatibility.
+
+** DONE Add Arp menu controls and update the manual
+Expose Rhythm (Off/Mute/Hit), Length, Hits and Rotation in the Arp menu.
+Keep Shift+Pattern, Shift+Transpose and CCi 28/29 on the sequencer. Document
+16/16, how to hear the first rest, phase rules, Chord bypass and examples
+in =carbon-fw-2026-johanw.org=. Verify panel ranges and scene refresh.
+
+** DONE Run regression tests and leave a remote-enabled build
+Run host and backup tests; record failures or exclusions. Measure ordinary
+SRAM, CCM and worst-case timing against baseline (4,664 bytes ordinary SRAM
+remaining after linked reservations). Build standard first, remote last.
+#+begin_src sh
+bash tests/run-host-tests.sh
+"$HOME/.cargo/bin/cargo" test --manifest-path tools/carbon-backup/Cargo.toml
+make -B -j6
+make -B -j6 CC='arm-none-eabi-gcc -DGFX_REMLCD_MODE'
+arm-none-eabi-nm main | grep gfx_remlcd_get_byte
+arm-none-eabi-size -A main
+#+end_src
+
+** DONE Record preliminary hardware feedback
+Player flashed and confirmed Euclidean Arp works. After the second flash,
+Shift+Arp editing in track CV Scope also appeared to work as intended.
+** WAIT Evaluate musically with Rotate and Cascade
+Player flashes =main.bin=. Compare Mute and Hit on a sustained C–E–G chord
+at 5/13, then try gapped sequenced chords and free-running keys. Check CV
+Scope gate brightness, repeated pitches, glide, MIDI clock, stop and restart.
+Record observed versus expected results and open follow-ups for discrepancies.
+
+* Deferred — separate approval
+No new CCi numbers or graphics in E1/E2. Coordinate Bias automation with
+[[file:ARP-CV-DISTRIBUTION.org][CV Distribution]] later. Assess Rotate separately, including simultaneous
+Repeat groups and Chord bypass. Stop after Rotate for hardware review;
+Cascade requires separate approval. No distribution changes in this plan.
+
+* E1/E2 implementation and verification record
+- =arp_interval= advances one bounded phase per interval, including empty
+  running intervals. A rest closes old slots before delaying or starting
+  anything. Mute inhibits starts; Hit skips execution. Chord bypasses both.
+  No downstream output changes. Length reduction uses modulo at next tick.
+- Menu edits each selected track, clamps Hits and wraps Rotation. Manual
+  updated. No new controllers. =EAR1= at offset 15818 marks 36 four-byte
+  records (mode, length, hits, rotation) from 15822. Untagged or empty means
+  Off 16/16 R0; first edit initialises the block. Raw JSON round trips retain
+  settings, not separately editable fields. Rust and firmware repair agree.
+- Host suite passed including mask totals, supplied pitch decisions, empty
+  intervals, free-run restart, Repeat groups, Chord bypass, pending-delay
+  cancellation, menu edits, save/load, scene copy, Undo and Snapshot. Backup
+  tests: 74 passed, 1 ignored. Standard then remote builds passed; symbol
+  verified. Ordinary headroom 4640 B (-24), CCM usage unchanged (45164 B).
+** WAIT Validate timing and end-to-end playback on device
+Worst-case interrupt time not measured. Check external clock/Continue,
+scene changes, simultaneous MIDI+CV, damper, mute and glide on hardware.
+Existing output regression tests are not a physical timing measurement.

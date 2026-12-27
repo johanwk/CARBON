@@ -102,6 +102,20 @@ static void test_performance_encoders(void) {
         tap_track_arp(); tap_track_arp();
         assert(arp_flips==2*(m+1) && help_mode==modes[m]);
     }
+    help_mode=GUI_OVERVIEW_SCOPE;
+    int before_pages=help_pages;
+    pstate.shift_state=1;
+    assert(!panel_handle_clock_help_input(PANEL_SW_ARP,1) && help_active);
+    menu=PANEL_MENU_ARP; // normal Shift+Arp handler opens the status menu
+    pstate.shift_state=0;
+    assert(!panel_handle_clock_help_input(PANEL_ENC_MOTION_START,1));
+    assert(!panel_handle_clock_help_input(PANEL_ENC_MOTION_LENGTH,-1));
+    assert(help_pages==before_pages && help_active && arp_flips==10);
+    pstate.shift_state=1;
+    assert(!panel_handle_clock_help_input(PANEL_SW_ARP,1) && help_active);
+    menu=PANEL_MENU_NONE; pstate.shift_state=0;
+    assert(panel_handle_clock_help_input(PANEL_ENC_MOTION_START,-1));
+    assert(help_pages==before_pages-1 && help_active);
     help_mode=GUI_OVERVIEW_LANES;
     for(recording=SEQ_CTRL_RECORD_ARM;recording<=SEQ_CTRL_RECORD_RT_RECYCLE;recording++) {
         assert(panel_handle_clock_help_input(PANEL_ENC_MOTION_LENGTH,1));

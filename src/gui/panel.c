@@ -488,6 +488,15 @@ static int panel_handle_clock_help_input(int ctrl, int val) {
         if(val) pstate.shift_tap_timeout = 0;
         if(ctrl == PANEL_SW_SCENE && !pstate.shift_state) return 0;
     }
+    // CV Scope replaces only the grid: keep drawing it while the ordinary
+    // ARP menu owns the status lines and its two encoders. Shift+Arp again
+    // dismisses the menu, restoring page navigation without resetting traces.
+    if(mode == GUI_OVERVIEW_SCOPE) {
+        if(ctrl == PANEL_SW_ARP && pstate.shift_state) return 0;
+        if(panel_menu_get_mode() == PANEL_MENU_ARP &&
+                (ctrl == PANEL_ENC_MOTION_START || ctrl == PANEL_ENC_MOTION_LENGTH) &&
+                panel_get_edit_mode() == PANEL_EDIT_MODE_NONE) return 0;
+    }
     if(track_view && ctrl == PANEL_SW_ARP && !pstate.shift_state) {
         // The hold recognizer delivers a short tap on release. Skip the automatic
         // ARP menu and protect armed/active takes: flipping ARP stops recording.

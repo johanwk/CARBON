@@ -47,11 +47,24 @@ int main(void) {
     song_set_scene_root(0, 6);
     song_set_scene_root(2, SONG_ROOT_OFF);
     assert(song_get_effective_root(0) == 6 && song_get_effective_root(2) == SONG_ROOT_OFF);
+    assert(offsetof(struct song_data,rhythm_tag)==15818 && offsetof(struct song_data,rhythms)==15822);
+    song.rhythms[0][0]=(struct arp_rhythm){ARP_RHYTHM_HIT,8,3,1};
+    assert(song_get_arp_rhythm(0,0).mode==ARP_RHYTHM_OFF); // untagged old padding
+    assert(song_get_arp_rhythm(0,0).hits==16);
+    song_set_arp_rhythm(0,0,(struct arp_rhythm){ARP_RHYTHM_HIT,13,5,2});
+    assert(!song_snapshot_capture() && !song_undo_capture());
+    song_set_arp_rhythm(0,0,ARP_RHYTHM_DEFAULT);
+    assert(!song_snapshot_restore() && song_get_arp_rhythm(0,0).hits==5);
+    song_set_arp_rhythm(0,0,ARP_RHYTHM_DEFAULT);
+    assert(!song_undo_restore() && song_get_arp_rhythm(0,0).rotation==2);
     song_copy_scene(3, 0);
     assert(song_get_scene_root(3) == 6);
     assert(!song_save(0)); song_timer_task();
     memset(&song, 0, sizeof(song));
     assert(!song_load(0)); song_timer_task(); assert(loaded == 1);
+    assert(song_get_arp_rhythm(3,0).mode==ARP_RHYTHM_HIT && song_get_arp_rhythm(0,0).length==13);
+    song.rhythms[3][0].hits=14;
+    assert(song_sanitize()==1 && song_get_arp_rhythm(3,0).mode==ARP_RHYTHM_OFF);
     assert(song_get_root() == 2 && song_get_scene_root(0) == 6);
     for(i = 0; i < 6; i ++) {
         assert(!song_get_step_event(0, 0, 0, i, &actual));

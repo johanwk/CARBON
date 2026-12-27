@@ -779,6 +779,23 @@ static void panel_menu_arp_row(int item, struct clock_menu_row *row) {
     memset(row, 0, sizeof(*row));
     char tempstr[64];
     switch(item) {
+        case PANEL_MENU_ARP_RHYTHM:
+        case PANEL_MENU_ARP_LENGTH:
+        case PANEL_MENU_ARP_HITS:
+        case PANEL_MENU_ARP_ROTATION: {
+            static const char *names[] = {"Arp Rhythm", "Euc Length", "Euc Hits", "Euc Rotation"};
+            static const char *modes[] = {"Off", "Mute", "Hit"};
+            int scene = seq_ctrl_get_scene(), track = seq_ctrl_get_first_track();
+            struct arp_rhythm r = song_get_arp_rhythm(scene, track);
+            snprintf(row->subtitle, sizeof(row->subtitle), "Scene %d Track %d", scene+1, track+1);
+            snprintf(row->name, sizeof(row->name), "%s", names[item-PANEL_MENU_ARP_RHYTHM]);
+            if(item == PANEL_MENU_ARP_RHYTHM)
+                snprintf(row->value, sizeof(row->value), "%s", modes[r.mode]);
+            else if(item == PANEL_MENU_ARP_HITS)
+                snprintf(row->value, sizeof(row->value), "%d/%d", r.hits, r.length);
+            else snprintf(row->value, sizeof(row->value), "%d", item == PANEL_MENU_ARP_LENGTH ? r.length : r.rotation);
+            break;
+        }
         case PANEL_MENU_ARP_TYPE:
             sprintf(tempstr, "Scene %d Track %d",
                 (seq_ctrl_get_scene() + 1),
@@ -1495,6 +1512,27 @@ static void panel_menu_edit_arp_item(int item,int change) {
         case PANEL_MENU_ARP_GATE_TIME:
             seq_ctrl_adjust_arp_gate_time(change);
             break;
+        case PANEL_MENU_ARP_RHYTHM:
+        case PANEL_MENU_ARP_LENGTH:
+        case PANEL_MENU_ARP_HITS:
+        case PANEL_MENU_ARP_ROTATION: {
+            int scene = seq_ctrl_get_scene();
+            for(int t=0; t<SEQ_NUM_TRACKS; t++) {
+                if(!seq_ctrl_get_track_select(t)) continue;
+                struct arp_rhythm r = song_get_arp_rhythm(scene,t);
+                if(item == PANEL_MENU_ARP_RHYTHM)
+                    r.mode = seq_utils_clamp(r.mode+change, ARP_RHYTHM_OFF, ARP_RHYTHM_HIT);
+                else if(item == PANEL_MENU_ARP_LENGTH) {
+                    r.length = seq_utils_clamp(r.length+change, 1, 64);
+                    if(r.hits > r.length) r.hits = r.length;
+                    r.rotation %= r.length;
+                } else if(item == PANEL_MENU_ARP_HITS)
+                    r.hits = seq_utils_clamp(r.hits+change, 0, r.length);
+                else r.rotation = (r.rotation + change % r.length + r.length) % r.length;
+                song_set_arp_rhythm(scene,t,r);
+            }
+            break;
+        }
     }
 }
 
@@ -1803,10 +1841,14 @@ const char *panel_menu_overview_help(int mode,int item,int line) {
         return line?"Global preference, not song.":"Menu/editor inactivity limit.";
     }
     if(mode==PANEL_MENU_ARP) {
-        static const char *h[3][2]={
+        static const char *h[PANEL_MENU_ARP_NUM_SUBMODES][2]={
             {"Scene/track arp program.","Hold opens without toggling."},
             {"Rate or generated Chord.","CCi26 may override base."},
-            {"Ordinary arp gate in ticks.","Chord uses Track Gate."}};
+            {"Ordinary arp gate in ticks.","Chord uses Track Gate."},
+            {"Mute advances through rests.","Hit waits. Chord bypasses."},
+            {"Cycle in Arp intervals.","Shortening caps Hits."},
+            {"Allowed intervals per cycle.","Lower for more rests."},
+            {"Shift hits later in cycle.","Wraps at Euc Length."}};
         return h[item][line];
     }
     if(mode==PANEL_MENU_MIDI) {

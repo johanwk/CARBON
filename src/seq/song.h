@@ -29,6 +29,13 @@
 #include <stddef.h>
 
 // note modes
+enum { ARP_RHYTHM_OFF, ARP_RHYTHM_MUTE, ARP_RHYTHM_HIT };
+struct arp_rhythm {
+    uint8_t mode, length, hits, rotation;
+};
+#define ARP_RHYTHM_DEFAULT ((struct arp_rhythm){ARP_RHYTHM_OFF, 16, 16, 0})
+struct arp_rhythm song_get_arp_rhythm(int scene, int track);
+void song_set_arp_rhythm(int scene, int track, struct arp_rhythm rhythm);
 #define SONG_NOTE_MODE_PER_SONG 0
 #define SONG_NOTE_MODE_PER_SCENE 1
 // MIDI / CV/gate settings

@@ -6,6 +6,8 @@
 #include "../src/seq/outproc.c"
 #include "../src/seq/arp.c"
 #include "../src/seq/arp_progs.c"
+static struct arp_rhythm test_rhythm = ARP_RHYTHM_DEFAULT;
+struct arp_rhythm song_get_arp_rhythm(int scene, int track) {return test_rhythm;}
 int song_scene_copy_in_progress(void) { return 0; }
 void metronome_beat_cross(void) {}
 void metronome_stop_sound(void) {}
@@ -568,6 +570,43 @@ static void test_glide(void) {
     put(0,2,SONG_EVENT_GLIDE,8,64); put(0,3,SONG_EVENT_NOTE,60,100);
     seq_engine_run(1); assert(!wires && !sestate.glide_duration[1]);
 }
+static void test_arp_rhythm(void) {
+    for(int n=1;n<=64;n++) for(int k=0;k<=n;k++) {
+        struct arp_rhythm r={ARP_RHYTHM_MUTE,n,k,n-1};
+        int sum=0;
+        for(int p=0;p<n;p++) sum+=arp_rhythm_allows(r,p);
+        assert(sum==k);
+    }
+    const int mask[]={1,0,1,0,0,1,0,1};
+    const int expected[][8]={{60,0,67,0,0,67,0,64},{60,0,64,0,0,67,0,60}};
+    for(int m=0;m<2;m++) {
+        init();test_transpose=0;outproc_root_changed();
+        sestate.arp_enable[0]=1;arp_set_arp_enable(0,1);arp_set_seq_enable(1);
+        live(MIDI_NOTE_ON,60,100);live(MIDI_NOTE_ON,64,100);live(MIDI_NOTE_ON,67,100);
+        astate[0].step_size=1;
+        for(int p=0;p<8;p++) {
+            test_rhythm=(struct arp_rhythm){m+1,8,8*mask[p],0};
+            arp_run(p);
+            assert(astate[0].playing_note_count==mask[p]);
+            if(mask[p]) assert(astate[0].playing_notes[0]==expected[m][p]);
+        }
+        arp_clear_input(0);assert(wires==16);
+        test_rhythm=(struct arp_rhythm){m+1,5,2,1};
+        arp_run(8);assert(astate[0].rhythm_phase==1);
+        live(MIDI_NOTE_ON,60,100);arp_run(9);assert(astate[0].playing_note_count==1);
+        arp_run(10);assert(!astate[0].playing_note_count);
+        arp_clear_input(0);arp_set_seq_enable(0);live(MIDI_NOTE_ON,60,100);
+        arp_run(11);assert(!astate[0].playing_note_count && astate[0].rhythm_phase==1);
+        arp_set_type(0,ARP_TYPE_REPEAT1_0);live(MIDI_NOTE_ON,64,100);
+        arp_run(12);assert(astate[0].playing_note_count==2);
+        arp_run(13);assert(!astate[0].playing_note_count);
+        arp_set_speed(0,SEQ_UTILS_ARP_CHORD);test_rhythm.hits=0;
+        int notes[]={60,64};arp_play_chord(0,notes,2,100,12);
+        assert(astate[0].playing_note_count==2 && !astate[0].rhythm_phase);
+        arp_stop_all_notes(0);
+    }
+    test_rhythm=ARP_RHYTHM_DEFAULT;
+}
 #ifdef CARBON_TEST_REMOTE
 int pitch_tests_main(void) {
 #else
@@ -576,6 +615,7 @@ int pitch_tests_main(void) {
 #endif
 int PITCH_TEST_MAIN(void) {
 #endif
+    test_arp_rhythm();
     test_glide();
     test_harmony_delayed_phrase();
     init();
