@@ -20,14 +20,23 @@ static inline const char *glide_label(int choice) {
     };
     return choice >= 0 && choice <= GLIDE_MAX ? labels[choice] : "?";
 }
-/* u and result are Q16, inclusive endpoints. Blend linear with quadratic
- * easing. Both directions use the same progress curve, without overshoot. */
+/* Q16 progress, inclusive endpoints. Keep the original quadratic blend
+ * through the middle half; fade the outer ranges towards eighth-power
+ * easing. Mirror time for fast starts. No floating point in the CV tick. */
 static inline uint32_t glide_curve(uint32_t u, unsigned curve) {
     uint32_t bend;
     if(u >= 65536) return 65536;
     if(curve > 127) curve = 127;
     bend = (uint64_t)u * (65536 - u) >> 16;
-    return curve < 64 ? u - bend * (64 - curve) / 64
+    uint32_t base = curve < 64 ? u - bend * (64 - curve) / 64
         : u + bend * (curve - 64) / 63;
+    if((curve >= 32 && curve <= 96) || !u) return base;
+    // Interior values are strictly below 65536, so each square fits uint32_t.
+    uint32_t x = curve < 64 ? u : 65536 - u;
+    for(int i=0; i<3; i++) x = (x*x + 32768u) >> 16;
+    uint32_t extreme = curve < 64 ? x : 65536 - x;
+    unsigned weight = curve < 64 ? 32 - curve : curve - 96;
+    unsigned span = curve < 64 ? 32 : 31;
+    return (base*(span-weight) + extreme*weight + span/2) / span;
 }
 #endif

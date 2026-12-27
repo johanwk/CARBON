@@ -713,6 +713,9 @@ Gli makes the notes to its *right* on the same step glide from the previous
 note. Transpose sets the glide time (Off, 1/128 to 1/1, independent of step
 length); Length/Value sets the curve (64 linear, lower = slow start, higher
 = fast start). A later Gli on the step changes glide for slots after it.
+On CV, values 32–96 retain the original response. Beyond that range the
+bend becomes steeper: 127 covers about 90% of the pitch interval in the
+first quarter of the glide, 0 in the last quarter. CCi 35 works the same way.
 
 - On CV, use Note mode. ABCD gives independent mono ramps. AAAA gives four
   voices, AABB two independent pairs, and AABC a pair and two mono outputs.

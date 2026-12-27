@@ -204,12 +204,19 @@ static void cascade_tests(void) {
     cvproc_set_reserved_out(-1);
 }
 int main(void) {
+    assert(glide_curve(32768,0)==256 && glide_curve(32768,127)==65280);
+    assert(glide_curve(16384,127)==58975); // 1 - (3/4)^8, about 90% travel
     for(int c=0;c<128;c++) {
         uint32_t prev=0; assert(glide_curve(0,c)==0);
         for(uint32_t u=0;u<=65536;u++) {
             uint32_t v=glide_curve(u,c); assert(v>=prev && v<=65536); prev=v;
             if(c==64) assert(v==u);
             if(c<64) assert(v<=u); else assert(v>=u);
+            if(c) assert(v>=glide_curve(u,c-1));
+            if(c>=32 && c<=96) {
+                uint32_t bend=(uint64_t)u*(65536-u)>>16;
+                assert(v==(c<64 ? u-bend*(64-c)/64 : u+bend*(c-64)/63));
+            }
         }
         assert(prev==65536);
     }
