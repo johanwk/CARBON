@@ -279,6 +279,29 @@ static void test_expanded_details(void) {
 /* Shift + Pattern: Euclid density of the edited scene/track; no undo point,
    ratchet unchanged; title shows the value until the hint times out. */
 /* Long press in Region opens the third view directly: lanes / tracker. */
+static void test_track_hold_edit(void) {
+    setup(); sedits.enable=1; running=1; sedits.step_pos=34; sedits.event_pos=1;
+    test_track_type=SONG_TRACK_TYPE_VOICE; slanes.on=0;
+    events[1]=(struct track_event){.type=SONG_EVENT_NOTE,.data0=60,.length=24,.data1=100};
+    for(int i=1;i<=4;i++) {
+        int captures=undo_captures, length=events[1].length;
+        step_edit_cycle_track_view();
+        assert(trk_gui_on==i%4 && sedits.enable && sedits.step_pos==34 && sedits.event_pos==1);
+        assert(undo_captures==captures && !count && events[1].length==length);
+        step_edit_adjust_gate_time(1,0);
+        assert(events[1].length>length);
+    }
+    assert(!step_details_preference);
+    step_edit_toggle_details();
+    for(int i=1;i<=4;i++) {
+        step_edit_cycle_track_view();
+        assert(trk_gui_on==i%4 && details_visible && step_details_preference);
+        assert(sedits.step_pos==34 && sedits.event_pos==1);
+        int length=events[1].length;
+        step_edit_adjust_gate_time(-1,0);
+        assert(events[1].length<length && details_visible && !strncmp(rows[4],"Gate",4));
+    }
+}
 static void test_region_to_third_view(void) {
     for(int drum=0;drum<2;drum++) for(int pref=0;pref<2;pref++) {
         setup();region_mode=1;sedits.enable=1;sedits.event_pos=-2;sedits.step_pos=5;
@@ -671,6 +694,7 @@ int main(void) {
     test_region_edit();
     test_silent_ratchet_edit();
     test_step_edit_euclid();
+    test_track_hold_edit();
     test_region_to_third_view();
     test_expanded_details();
     test_unison_edits();

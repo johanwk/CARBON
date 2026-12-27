@@ -25,6 +25,7 @@
 
 // Session-only display preference; never auditions or changes song data.
 void step_edit_toggle_details(void);
+void step_edit_cycle_track_view(void);
 
 #include "../midi/midi_utils.h"
 #include <inttypes.h>

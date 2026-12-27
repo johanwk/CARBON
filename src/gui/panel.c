@@ -192,7 +192,16 @@ void panel_timer_task(void) {
     if(power_ctrl_get_power_state() == POWER_CTRL_STATE_ON) {
         int track=track_overview_tick(&pstate.track_keys);
         if(track>=6) gui_scene_overview_open(track-6);
-        else if(track>=0) gui_track_overview_open(track);
+        else if(track>=0) {
+            // Don't cover an active editor with a read-only overview: it
+            // would leave the step status visible but swallow its encoders.
+            if(step_edit_get_enable()) {
+                if(seq_ctrl_get_record_mode()==SEQ_CTRL_RECORD_IDLE) {
+                    if(gui_clock_help_active()) gui_clock_help_set(0);
+                    step_edit_cycle_track_view();
+                }
+            } else gui_track_overview_open(track);
+        }
         if(overview_keys_tick(&pstate.edit_keys)>=0 && step_edit_get_enable() &&
                 seq_ctrl_get_record_mode()==SEQ_CTRL_RECORD_IDLE)
             step_edit_toggle_details();

@@ -105,9 +105,9 @@ static int step_edit_tracker_active(void) {
     return slanes.on;
 }
 
-// Long-press Edit: compact -> expanded -> lanes (DRUM) / tracker (VOICE)
-// -> chord dial -> CV scope (both VOICE only) -> compact.
-void step_edit_toggle_details(void) {
+// Track holds change the upper view only. Edit holds retain the original
+// compact -> expanded -> tracker/lanes -> dial -> scope -> compact cycle.
+static void step_edit_cycle_view(int track_hold) {
     if(!sedits.enable) return;
     int drum = song_get_track_type(sedits.track) == SONG_TRACK_TYPE_DRUM;
     int region = sedits.event_pos == STEP_EDIT_EVENT_POS_REGION;
@@ -118,22 +118,29 @@ void step_edit_toggle_details(void) {
         sedits.region_filter = -1;
         sedits.event_pos = STEP_EDIT_EVENT_POS_ALL;
         sedits.undo_captured = 0;
-        slanes.on = 0; step_details_preference = 1;
+        slanes.on = 0;
     }
-    if(!drum && slanes.on && slanes.on < 3) slanes.on++;  // tracker -> dial -> scope
-    else if(slanes.on) {slanes.on = 0; step_details_preference = 0;}
-    else if(step_details_preference) {
-        slanes.on = 1; step_details_preference = 0;
-        if(drum) {
-            sedits.event_pos = STEP_EDIT_EVENT_POS_ALL;
-            step_edit_lanes_build();
-            step_edit_lanes_cursor_to_step();
+    if(!track_hold && !region && !slanes.on && !step_details_preference)
+        step_details_preference = 1;
+    else {
+        if(!track_hold) step_details_preference = 0;
+        if(!drum && slanes.on && slanes.on < 3) slanes.on++;  // tracker -> dial -> scope
+        else if(slanes.on) slanes.on = 0;
+        else {
+            slanes.on = 1;
+            if(drum) {
+                sedits.event_pos = STEP_EDIT_EVENT_POS_ALL;
+                step_edit_lanes_build();
+                step_edit_lanes_cursor_to_step();
+            }
         }
     }
-    else step_details_preference = !step_details_preference;
     sedits.edit_timeout=panel_menu_get_timeout();
     step_edit_update_display();
 }
+
+void step_edit_cycle_track_view(void) { step_edit_cycle_view(1); }
+void step_edit_toggle_details(void) { step_edit_cycle_view(0); }
 
 // local functions
 void step_edit_adjust_step(int change, int mode, int single, int shift);

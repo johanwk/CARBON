@@ -231,8 +231,14 @@ changes). The hold then shows the scene's settings for all six tracks:
 
 * Step Edit
 
-Step Edit works as in the original firmware, with more event types and an
-expanded display.
+In Step Edit, hold the selected *track button* repeatedly to cycle through
+editable views: grid → tracker → chord circle → CV Scope → grid (DRUM:
+grid → lanes → grid). Start still moves the step, Shift+Start selects a
+slot on VOICE tracks, and Gate Time edits note length. Hold *Edit* once
+from the compact grid to open the expanded event display. On VOICE tracks,
+track holds preserve that lower display (or the compact mini-grids) while
+cycling the upper view, including the return to the grid. To use performance controls such as
+track Gate Time, leave Step Edit first, then hold the track button.
 
 ** Unison notes on CV tracks
 
