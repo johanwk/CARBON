@@ -11,7 +11,8 @@ modulation inputs. A rest stretches the delay in time without shifting it.
 
 D1 flashed: player confirmed Rotate and Normal on Scope. Song 19 LCD
 capture showed 18 attacks per sweep and rotation across wraps. Player
-approved D2. Cascade implemented; modular review and timing checks pending.
+approved D2. Staggered Cascade passed player listening review; electrical
+timing checks remain open.
 
 D2 uses four final pitch targets per group and one attack identity for the
 populated gates. Retrigger waits for two consecutive 1 ms low samples of
@@ -87,6 +88,14 @@ Verify jack order and independent gate brightness on CV Scope, then listen
 on the modular. Record findings and resolve issues before considering D2.
 
 * D2 — Cascade, after Rotate hardware review only
+** DONE Staggered gates supersede the original all-jack articulation below
+Rack listening found simultaneous attacks too dense. Keep every pitch shift
+but gate A AB AC AB AD AB AC AB per eight accepted shifts, in usable group
+order. Phase resets with history, not on rests or rejected shifts. Gate A
+alone plus sustained secondary envelopes still gives the lead patch.
+Host suite and firmware build passed. Player judged staggered Cascade a
+musical success, especially switching between Rotate and Cascade alongside
+Euclidean Mute and Hit. Keep the staggered pattern as the default.
 ** DONE Agree on Cascade articulation and obtain separate approval
 Propose retriggering every populated jack even for repeated pitches, with
 a real low interval where needed. Compare legato; settle Gate Time and

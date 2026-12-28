@@ -170,19 +170,22 @@ static void shift_note(int p,int note,int id,int duration) {
 static void cascade_tests(void) {
     const int pitches[]={60,64,67,71,60,64,67,71};
     cvproc_set_pairs(CVPROC_PAIRS_AAAA);advance(3);
-    for(int k=0;k<8;k++) {
-        shift_note(0,pitches[k],1,0);advance(1);
+    for(int k=0;k<16;k++) {
+        if(k==4) advance(150); // rests must not consume attacks
+        shift_note(0,pitches[k%8],1,0);advance(1);
+        unsigned mask=1 | (k%2==1?2:0) | (k%4==2?4:0) | (k%8==4?8:0);
+        assert(analog_out_latched_gates()==mask);
         for(int i=0;i<4;i++) {
-            assert(!!gates[i]==(i<=k));
-            if(i<=k) assert(cvstate.out_note[i]==pitches[k-i]);
+            if(i<=k) assert(cvstate.out_note[i]==pitches[(k-i)%8]);
         }
-        release(0,pitches[k],1);advance(3);assert(!analog_out_latched_gates());
+        release(0,pitches[k%8],1);advance(3);assert(!analog_out_latched_gates());
     }
     // Same-pitch replacement with no idle tick forces a physical low.
-    shift_note(0,71,1,6);advance(1);assert(analog_out_latched_gates()==15);
+    shift_note(0,71,1,6);advance(1);assert(analog_out_latched_gates()==1);
+    assert(cvstate.ramp[1].duration && !gates[1]);
     release(0,71,1);shift_note(0,71,2,6);advance(1);assert(!analog_out_latched_gates());
-    advance(1);assert(!analog_out_latched_gates());advance(1);assert(analog_out_latched_gates()==15);
-    release(0,71,1);advance(1);assert(analog_out_latched_gates()==15);
+    advance(1);assert(!analog_out_latched_gates());advance(1);assert(analog_out_latched_gates()==3);
+    release(0,71,1);advance(1);assert(analog_out_latched_gates()==3);
     release(0,71,2);shift_note(0,48,3,6);advance(1);
     release(0,48,3);advance(5);assert(!analog_out_latched_gates()); // cancel delayed rise
     int32_t prev=cvstate.ramp[0].current;

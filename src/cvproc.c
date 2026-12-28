@@ -113,7 +113,7 @@ static void cvproc_gate(int out, int gate) {
 // queued attacks across a reset; releases still use the saved CV identity.
 static struct {
     uint8_t owner, next, seen, owned, epoch;
-    uint8_t history[4], count, group_id, source;
+    uint8_t history[4], count, group_id, source, phase;
 } rotation[2];
 static uint32_t lost_off[SEQ_NUM_TRACKS];
 _Static_assert(CV_IDS_PER_TRACK == 32, "one pending-release word per track");
@@ -133,7 +133,7 @@ static void rotation_clear(int pair) {
         cvstate.ramp[out].duration=0;
         cvproc_gate(out,CVPROC_GATE_OFF);
     }
-    rotation[pair].count=rotation[pair].group_id=0;
+    rotation[pair].count=rotation[pair].group_id=rotation[pair].phase=0;
     rotation[pair].owner=rotation[pair].next=0;
     rotation[pair].seen=rotation[pair].owned=0;
     rotation[pair].epoch=(rotation[pair].epoch+1)&7;
@@ -179,6 +179,11 @@ static void cascade_attack(int pair,int note,int id) {
     for(int i=rotation[pair].count-1;i>0;i--)
         rotation[pair].history[i]=rotation[pair].history[i-1];
     rotation[pair].history[0]=note;
+    // One-based attacks: lead always, then /2 on 2, /4 on 3, /8 on 5.
+    // Index by usable voice, not physical jack. Only accepted shifts count.
+    static const uint8_t accents[8]={1,3,5,3,9,3,5,3};
+    unsigned articulate=accents[rotation[pair].phase];
+    rotation[pair].phase=(rotation[pair].phase+1)&7;
     rotation[pair].source=note;
     rotation[pair].group_id=id;
     for(int i=0;i<rotation[pair].count;i++) {
@@ -192,6 +197,9 @@ static void cascade_attack(int pair,int note,int id) {
         // Start pitch immediately; raise the gate after processing releases.
         cascade_wait |= 1u<<out;
         cvproc_set_note(out,target,CVPROC_GATE_ON);
+        // Unaccented voices still receive the full attack glide. Cancel only
+        // their deferred gate; keep allocation until the shared release.
+        if(!(articulate & (1u<<i))) cascade_wait &= ~(1u<<out);
     }
 }
 static void rotate_attack(int pair, int tag, int note, int id, int cascade) {
@@ -413,8 +421,8 @@ void cvproc_timer_task(void) {
         lost_off[t]=0;
     }
     for(int p=0;p<2;p++) if(rotation[p].group_id) {
-        unsigned mask=rotation[p].owned<<cvstate.out_offset[p];
-        if(mask && (cascade_wait & mask)==mask && (low_ready & mask)==mask)
+        unsigned mask=cascade_wait & (rotation[p].owned<<cvstate.out_offset[p]);
+        if(mask && (low_ready & mask)==mask)
             for(int out=0;out<4;out++) if(mask & (1u<<out)) cvproc_gate(out,CVPROC_GATE_ON);
     }
 }
