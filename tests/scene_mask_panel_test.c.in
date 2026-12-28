@@ -66,6 +66,8 @@ static void test_help_input(void) {
 static int editing=1, recording;
 int step_edit_get_enable(void) {return editing;}
 int seq_ctrl_get_record_mode(void) {return recording;}
+static int copies,pastes;
+void step_edit_clipboard(int paste) { if(paste) pastes++; else copies++; }
 static int song_editing, pattern_editing, arp_flips;
 void seq_ctrl_flip_arp_enable(void) {arp_flips++;}
 static void tap_track_arp(void) {
@@ -144,6 +146,21 @@ static void test_edit_hold(void) {
     val=0;assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
     val=1;assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
     val=0;assert(!panel_step_edit_button(PANEL_SW_EDIT,&val) && val==1);
+    for(int i=0;i<2;i++) {
+        val=1;assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
+        int ctrl=i ? PANEL_SW_RECORD : PANEL_SW_LOAD;
+        assert(panel_clipboard_input(ctrl,1));
+        assert(panel_clipboard_input(ctrl,1)); // suppress repeat
+        assert(panel_clipboard_input(ctrl,0));
+        if(i) {
+            for(int ms=0;ms<1000;ms++) assert(overview_keys_tick(&pstate.edit_keys)<0);
+            assert(panel_clipboard_input(ctrl,1)); // second Record tap with Edit held
+            assert(panel_clipboard_input(ctrl,0));
+        }
+        val=0;assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
+        assert(!panel_clipboard_input(ctrl,1));
+    }
+    assert(copies==1 && pastes==2);
     val=1;assert(panel_step_edit_button(PANEL_SW_EDIT,&val));
     assert(!panel_step_edit_button(PANEL_ENC_SPEED,&val));
     for(int ms=0;ms<900;ms++) assert(overview_keys_tick(&pstate.edit_keys)<0);

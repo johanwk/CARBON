@@ -73,6 +73,7 @@ struct panel_state {
     struct snapshot_keys snapshot_keys;
     struct overview_keys overview_keys;
     struct overview_keys edit_keys;
+    uint8_t clipboard_active, clipboard_down;
     struct overview_keys sys_keys;
     struct track_overview_keys track_keys;
     struct scene_mask_keys scene_keys;
@@ -613,7 +614,34 @@ static void panel_toggle_song_edit(void) {
     }
 }
 
+// Claim the second key before ordinary Load/Record or Edit tap dispatch.
+static int panel_clipboard_input(int ctrl,int val) {
+    if(ctrl==PANEL_SW_EDIT || !pstate.edit_keys.down[0]) {
+        pstate.clipboard_active=pstate.clipboard_down=0;
+        return 0;
+    }
+    if(ctrl!=PANEL_SW_LOAD && ctrl!=PANEL_SW_RECORD) {
+        if(val) pstate.clipboard_active=0;
+        return 0;
+    }
+    // Keep Edit claimed across distinct taps. Ignore a duplicate press until
+    // the second key is released, and never re-arm after a view change.
+    unsigned bit=ctrl==PANEL_SW_RECORD ? 2u : 1u;
+    if(!val) { pstate.clipboard_down &= ~bit; return 1; }
+    if(pstate.clipboard_down & bit) return 1;
+    pstate.clipboard_down |= bit;
+    if((!pstate.edit_keys.used[0] || pstate.clipboard_active) &&
+       step_edit_get_enable() && !pstate.shift_state && !pstate.scene_state &&
+       seq_ctrl_get_record_mode()==SEQ_CTRL_RECORD_IDLE) {
+        overview_keys_cancel(&pstate.edit_keys);
+        pstate.clipboard_active=1;
+        step_edit_clipboard(ctrl==PANEL_SW_RECORD);
+    }
+    return 1;
+}
+
 void panel_handle_seq_input(int ctrl, int val) {
+    if(panel_clipboard_input(ctrl,val)) return;
     panel_sys_overview_input(ctrl,val);
     // Observe physical input before any owner consumes it; normal dispatch stays immediate.
     panel_track_overview_input(ctrl,val);

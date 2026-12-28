@@ -215,13 +215,73 @@ struct song_state {
 struct song_state songs;
 static struct song_data undo_song;
 static int undo_valid;
+// CPU-only storage. The length in zero-initialised RAM is the validity flag;
+// CCM contents need no initialisation and never participate in flash DMA.
+struct clip_step {
+    struct track_step_param param;
+    struct track_event events[SEQ_TRACK_POLY];
+};
+#if defined(__arm__) || defined(__thumb__)
+__attribute__((section(".ccm")))
+#endif
+static struct clip_step clipboard[SEQ_NUM_STEPS];
+static int clip_length, paste_pending, paste_track, paste_start;
+void song_clipboard_disarm(void) { paste_pending=0; }
+int song_clipboard_length(void) { return clip_length; }
+static int clip_valid(int track,int start,int length) {
+    return song_snapshot_idle() && (unsigned)track<SEQ_NUM_TRACKS &&
+        (unsigned)start<SEQ_NUM_STEPS && length>0 && length<=SEQ_NUM_STEPS;
+}
+int song_clipboard_copy(int track,int start,int length) {
+    if(!clip_valid(track,start,length)) return -1;
+    paste_pending=0;
+    for(int i=0;i<length;i++) {
+        int s=(start+i)%SEQ_NUM_STEPS;
+        clipboard[i].param=song.trkstepparam[track][s];
+        memcpy(clipboard[i].events,song.trkevents[track][s],sizeof clipboard[i].events);
+    }
+    clip_length=length;
+    return 0;
+}
+// Called immediately after the engine captures its regular Undo checkpoint.
+int song_clipboard_paste(int track,int start) {
+    if(!undo_valid || !clip_valid(track,start,clip_length)) return -1;
+    for(int i=0;i<clip_length;i++) {
+        int s=(start+i)%SEQ_NUM_STEPS;
+        song.trkstepparam[track][s]=clipboard[i].param;
+        memcpy(song.trkevents[track][s],clipboard[i].events,sizeof clipboard[i].events);
+    }
+    paste_track=track; paste_start=start; paste_pending=1;
+    return 0;
+}
+// A later edit or checkpoint supersedes this shortcut. Never roll back
+// unrelated settings, other tracks or the transport with a local undo.
+int song_clipboard_unpaste(int track,int start) {
+    if(!paste_pending || !undo_valid || track!=paste_track || start!=paste_start) return 0;
+    if(!clip_valid(track,start,clip_length)) return -1;
+    paste_pending=0;
+    for(int i=0;i<clip_length;i++) {
+        int s=(start+i)%SEQ_NUM_STEPS;
+        if(memcmp(song.trkevents[track][s],clipboard[i].events,sizeof clipboard[i].events) ||
+           memcmp(&song.trkstepparam[track][s],&clipboard[i].param,sizeof clipboard[i].param)) return -1;
+    }
+    for(int i=0;i<clip_length;i++) {
+        int s=(start+i)%SEQ_NUM_STEPS;
+        song.trkstepparam[track][s]=undo_song.trkstepparam[track][s];
+        memcpy(song.trkevents[track][s],undo_song.trkevents[track][s],sizeof clipboard[i].events);
+    }
+    return 1;
+}
 int song_undo_available(void) { return undo_valid; }
-void song_undo_clear(void) { undo_valid = 0; }
+void song_undo_clear(void) {
+    paste_pending=0; undo_valid = 0; }
 int song_undo_capture(void) {
+    paste_pending=0;
     if(!song_snapshot_idle()) return -1;
     memcpy(&undo_song, &song, sizeof(song)); undo_valid = 1; return 0;
 }
 int song_undo_restore(void) {
+    paste_pending=0;
     if(!undo_valid || !song_snapshot_idle()) return -1;
     memcpy(&song, &undo_song, sizeof(song)); return 0;
 }
@@ -235,6 +295,7 @@ int song_snapshot_capture(void) {
     memcpy(&snapshot_song, &song, sizeof(song)); snapshot_valid = 1; return 0;
 }
 int song_snapshot_restore(void) {
+    paste_pending=0;
     if(!snapshot_valid || !song_snapshot_idle()) return -1;
     memcpy(&song, &snapshot_song, sizeof(song)); return 0;
 }
@@ -324,6 +385,7 @@ void song_timer_task(void) {
 
 // clear the song in RAM back to defaults
 void song_clear(void) {
+    paste_pending=0;
     song_snapshot_clear();
     int scene, track, step, mapnum, port, i;
     struct track_event event = {.delay = SEQ_START_DELAY_INHERIT};

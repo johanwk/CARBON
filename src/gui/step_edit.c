@@ -155,6 +155,7 @@ static int step_edit_prepare_undo(void) {
         if(seq_engine_undo_capture() < 0) return -1;
         sedits.undo_captured = 1;
     }
+    song_clipboard_disarm();
     // Further edits supersede a queued restore, but retain the entry checkpoint.
     seq_engine_undo_cancel();
     return 0;
@@ -1041,6 +1042,40 @@ void step_edit_adjust_ratchet_mode(int change, int shift) {
     // A single-hit audition would misrepresent ratcheting. Update silently;
     // normal sequenced playback remains the source of the repeated preview.
     step_edit_update_display();
+}
+
+void step_edit_clipboard(int paste) {
+    if(!sedits.enable || !song_snapshot_idle() ||
+       seq_ctrl_get_record_mode()!=SEQ_CTRL_RECORD_IDLE) {
+        gui_notice("Clipboard busy"); return;
+    }
+    int track=sedits.track, start=sedits.step_pos, length=song_clipboard_length();
+    const char *action="Copied";
+    sedits.edit_timeout=panel_menu_get_timeout();
+    if(!paste) {
+        start=song_get_motion_start(sedits.scene,track);
+        length=song_get_motion_length(sedits.scene,track);
+        if(song_clipboard_copy(track,start,length)<0) {gui_notice("Copy failed");return;}
+    } else {
+        if(!length) {gui_notice("Clipboard empty");return;}
+        if(sedits.event_pos==STEP_EDIT_EVENT_POS_REGION) {gui_notice("Select paste step");return;}
+        step_edit_stop_notes();
+        int restored=song_clipboard_unpaste(track,start);
+        if(restored<0) {gui_notice("Paste undo unavailable");return;}
+        if(!restored && (seq_engine_undo_capture()<0 || song_clipboard_paste(track,start)<0)) {
+            gui_notice("Paste busy");return;
+        }
+        seq_engine_undo_cancel();
+        action=restored ? "Undone" : "Pasted";
+        sedits.undo_captured=0; // next edit starts its own checkpoint
+        step_edit_clear_recording_notes();
+        if(step_edit_lanes_active()) {step_edit_lanes_build();step_edit_lanes_cursor_to_step();}
+        step_edit_update_display();
+    }
+    char msg[48];
+    snprintf(msg,sizeof msg,"%s T%d %02d-%02d",action,track+1,start+1,
+        (start+length-1)%SEQ_NUM_STEPS+1);
+    gui_notice(msg);
 }
 
 // clear the current step

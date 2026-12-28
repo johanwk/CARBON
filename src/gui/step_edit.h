@@ -81,6 +81,7 @@ void step_edit_adjust_ratchet_mode(int change, int shift);
 
 // clear the current step
 void step_edit_clear_step(void);
+void step_edit_clipboard(int paste);
 
 #endif
 

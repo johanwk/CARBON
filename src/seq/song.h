@@ -507,6 +507,12 @@ void song_set_ratchet_mode(int scene, int track, int step, int ratchet);
 int song_undo_capture(void);
 int song_undo_restore(void);
 int song_undo_available(void);
+// Shared step data; the clipboard survives song changes until power-off.
+void song_clipboard_disarm(void);
+int song_clipboard_length(void);
+int song_clipboard_copy(int track,int start,int length);
+int song_clipboard_paste(int track,int start);
+int song_clipboard_unpaste(int track,int start);
 void song_undo_clear(void);
 int song_snapshot_capture(void);
 int song_snapshot_restore(void);

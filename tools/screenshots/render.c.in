@@ -221,6 +221,11 @@ void seq_engine_undo_cancel(void) {} int seq_engine_undo_capture(void) { return 
 void seq_engine_remote_compact(int t,int c) {} void seq_engine_remote_harmony_root(int v) {}
 void seq_engine_remote_harmony_scale(int t,int v) {} void seq_engine_remote_inversion(int t,int r) {}
 int song_snapshot_idle(void) { return 1; }
+void song_clipboard_disarm(void) {}
+int song_clipboard_length(void) {return 0;}
+int song_clipboard_copy(int t,int s,int n) {return -1;}
+int song_clipboard_paste(int t,int s) {return -1;}
+int song_clipboard_unpaste(int t,int s) {return 0;}
 int song_get_arp_enable(int s,int t) { return t==3; }
 int song_get_arp_gate_time(int s,int t) { return 12; }
 int song_get_arp_type(int s,int t) { return 0; }

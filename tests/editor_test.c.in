@@ -11,6 +11,7 @@ int seq_engine_undo_capture(void) {if(undo_busy)return -1;undo_captures++;memcpy
 void seq_engine_undo_cancel(void) {undo_cancelled++;}
 int seq_ctrl_get_record_mode(void) {return SEQ_CTRL_RECORD_IDLE;}
 int song_snapshot_idle(void) {return !undo_busy;}
+void song_clipboard_disarm(void) {}
 static int bias_targets[SEQ_NUM_TRACKS] = {-1,-1,-1,-1,-1,-1};
 static int target_lengths[SEQ_NUM_TRACKS] = {64,64,64,64,64,64};
 static int current_scene;

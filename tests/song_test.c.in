@@ -40,6 +40,34 @@ int main(void) {
             .data1 = i == 1 ? 7 : 100, .length = i < 4 ? 0 : 24};
         assert(!song_set_step_event(0, 0, 0, i, &expected[i]));
     }
+    assert(!song_clipboard_length());
+    song.trkstepparam[0][0]=(struct track_step_param){7,3};
+    struct song_data original=song;
+    // Song 19: copy three steps onto a fully empty destination, then undo.
+    for(int i=0;i<3;i++) {
+        song.trkevents[0][i][4]=original.trkevents[0][0][4];
+        song.trkevents[0][i][4].data0=60+i;
+        song_clear_step(0,1,i);
+    }
+    assert(!song_clipboard_copy(0,0,3));
+    struct song_data empty_destination=song;
+    for(int repeat=0;repeat<2;repeat++) {
+        assert(!song_undo_capture() && !song_clipboard_paste(1,0));
+        for(int i=0;i<3;i++) assert(song.trkevents[1][i][4].data0==60+i);
+        assert(song_clipboard_unpaste(1,0)==1);
+        assert(!memcmp(&song,&empty_destination,sizeof song));
+    }
+    song=original;
+    assert(!song_clipboard_copy(0,63,3));
+    assert(!song_undo_capture() && !song_clipboard_paste(0,0));
+    assert(!song.trkevents[0][0][4].type && song.trkstepparam[0][1].ratchet==3);
+    assert(!memcmp(song.trkevents[0][1],original.trkevents[0][0],sizeof clipboard[0].events));
+    assert(song_clipboard_unpaste(0,0)==1 && !memcmp(&song,&original,sizeof song));
+    assert(!song_clipboard_copy(0,0,64));
+    assert(!song_undo_capture() && !song_clipboard_paste(1,63));
+    assert(song.trkstepparam[1][63].start_delay==7);
+    assert(!song_undo_capture() && !song_clipboard_unpaste(1,63));
+    song=original;
     song_init_roots();
     assert(song_get_effective_root(0) == SONG_ROOT_OFF);
     song_set_root(2);
@@ -66,9 +94,15 @@ int main(void) {
     assert(!song_undo_restore() && song_get_arp_rhythm(0,0).rotation==2);
     song_copy_scene(3, 0);
     assert(song_get_scene_root(3) == 6);
+    // Development 1.39 songs already contain tagged Arp data.
+    song.song_version=0x00010027;
     assert(!song_save(0)); song_timer_task();
     memset(&song, 0, sizeof(song));
     assert(!song_load(0)); song_timer_task(); assert(loaded == 1);
+    assert(song.song_version==0x00010028);
+    assert(song_clipboard_length()==64 && !song_clipboard_unpaste(1,63));
+    assert(!song_undo_capture() && !song_clipboard_paste(2,32));
+    assert(song.trkevents[2][32][4].data0==60 && song_clipboard_unpaste(2,32)==1);
     assert(song_get_arp_rhythm(3,0).mode==ARP_RHYTHM_HIT && song_get_arp_rhythm(0,0).length==13);
     assert(song_get_cv_distribution(0)==CV_DIST_ROTATE);
     assert(song_get_cv_distribution(1)==CV_DIST_CASCADE);
