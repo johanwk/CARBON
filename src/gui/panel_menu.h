@@ -98,7 +98,9 @@
 #define PANEL_MENU_MIDI_PROGRAM_B_SCENE1 16  // per scene / track
 #define PANEL_MENU_MIDI_PROGRAM_B_SCENE6 21  // per scene / track
 // sys
-#define PANEL_MENU_SYS_NUM_SUBMODES 26
+#define PANEL_MENU_SYS_NUM_SUBMODES 28
+#define PANEL_MENU_SYS_USB_CV 27
+#define PANEL_MENU_SYS_REMOTE_LCD 26
 #define PANEL_MENU_SYS_VERSION 0  // global
 #define PANEL_MENU_SYS_CVGATE_PAIRS 1  // per song
 #define PANEL_MENU_SYS_CV_BEND_RANGE 2  // per song

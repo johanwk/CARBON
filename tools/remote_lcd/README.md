@@ -2,7 +2,7 @@
 
 Use a matching firmware checkout: the client reads the three bitmap tables in `src/text` at startup. Both LCD layouts use the same 320×480 canvas; CARBON supplies positions and font IDs, including the scene-mask characters 1–4. No layout selection or Mac fonts are needed.
 
-1. With the generated release Makefile and ARM tools on PATH, run `make -B -j6 CC='arm-none-eabi-gcc -DGFX_REMLCD_MODE'` and check `arm-none-eabi-nm main | grep gfx_remlcd_get_byte` prints a symbol. Flash that `main.bin` before any other build. The flag is experimental and off by default; use `make -B` to return to a normal build. Use sequencer mode and connect USB to the Mac.
+1. Run `make -B -j6` with the generated release Makefile and ARM tools on PATH. Remote LCD is standard; `arm-none-eabi-nm main | grep gfx_remlcd_get_byte` verifies inclusion. Flash `main.bin`, connect USB and use sequencer mode. SYS → Remote LCD defaults to On and is saved globally. Turning it on requests a redraw.
 2. From the repository root (Python 3.11–3.13 recommended):
 
    ```sh
@@ -19,7 +19,7 @@ Use a matching firmware checkout: the client reads the three bitmap tables in `s
 
 ## Limits and verification
 
-The client is receive-only. There is no subscription, runtime firmware switch, snapshot request, sequence number or acknowledgement. Quitting does not stop transmission. The 16 KiB ring now drops whole commands on overflow instead of overwriting queued data. Wait for a burst to drain before refreshing. At the unchanged 48 bytes/ms ceiling, a full ring needs at least 341 ms to drain. USB-MIDI framing adds overhead: even 48 bytes in complete triples consume 16 four-byte USB events, before any short final packets. The ordinary first cable is serviced before the display, but both share the USB endpoint. The timer stops draining when the MIDI queue fills; it never waits for the host.
+The client is receive-only. There is no subscription, host snapshot request, sequence number or acknowledgement. Quitting does not stop transmission; use **SYS → Remote LCD → Off** on CARBON. The 16 KiB ring now drops whole commands on overflow instead of overwriting queued data. Wait for a burst to drain before refreshing. At the unchanged 48 bytes/ms ceiling, a full ring needs at least 341 ms to drain. USB-MIDI framing adds overhead: even 48 bytes in complete triples consume 16 four-byte USB events, before any short final packets. The ordinary first cable is serviced before the display, but both share the USB endpoint. The timer stops draining when the MIDI queue fills; it never waits for the host.
 
 Run `python tools/remote_lcd/test_lcd.py` with a C compiler. The fixture compares the simulated physical LCD writes of `src/gfx.c` byte-for-byte against Qt rendering of its actual SysEx, including overflow/wraparound, all fonts, inversion and custom glyphs. This bypasses USB.
 

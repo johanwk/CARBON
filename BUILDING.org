@@ -5,6 +5,11 @@ These instructions describe community candidate =1.38-jwk-rc1=. This is
 unofficial firmware, not a Kilpatrick Audio release. See also the
 [[file:carbon-fw-2026-johanw.org][user guide]].
 
+Current community firmware includes Remote LCD in the ordinary =make -B -j6=
+build. No extra compiler flags are required. Verify with
+=arm-none-eabi-nm main | grep gfx_remlcd_get_byte=. Runtime control:
+SYS → Remote LCD (default On).
+
 * Requirements
 :PROPERTIES:
 :CUSTOM_ID: requirements

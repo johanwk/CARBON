@@ -12,6 +12,14 @@ esac
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
+"$CC" -Isrc -x c -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+    tests/virtual_cv_test.c.in -o "$TMP/virtual-cv"
+"$TMP/virtual-cv" > "$TMP/cv-frame"
+PYTHONPATH=tools python3 -B -c 'from virtual_cv import decode; import sys
+b=sys.stdin.buffer.read()
+assert decode(b)==(0,0,5,0,127,2048,4095)
+assert decode(b[:-1]) is None and decode(b[:11]+bytes([16])+b[12:]) is None' < "$TMP/cv-frame"
+echo 'Virtual CV framing and receiver tests passed'
 "$CC" -x c -std=c11 -Wall -Wextra -Werror \
     tests/conditional_test.c.in -o "$TMP/conditional"
 

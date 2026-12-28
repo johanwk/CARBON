@@ -28,6 +28,10 @@
 #include "midi/midi_utils.h"
 #include "midi/midi_stream.h"
 #include "../debug.h"
+#include "../virtual_cv.h"
+#include "../analog_out.h"
+#include "../power_ctrl.h"
+#include "../config_store.h"
 
 // code index numbers
 #define MIDI_CIN_MISC_FUNCTION_RESERVED         0x00
@@ -433,8 +437,25 @@ USBD_HandleTypeDef USBD_Device;
 uint8_t usbd_midi_rx_buf[USBD_MIDI_BUFSIZE];  // receive (OUT) endpoint buffer
 uint8_t usbd_midi_tx_buf[USBD_MIDI_BUFSIZE];  // transmit (IN) endpoint
 uint8_t usbd_midi_tx_q[USBD_MIDI_TX_QUEUE_BUFSIZE][4];  // transmit (IN) packet queue
-uint32_t usbd_midi_tx_q_inp;  // transmit (IN) packet queue in pointer
-uint32_t usbd_midi_tx_q_outp;  // transmit (IN) packet queue out pointer
+volatile uint32_t usbd_midi_tx_q_inp;  // transmit (IN) packet queue in pointer
+volatile uint32_t usbd_midi_tx_q_outp;  // transmit (IN) packet queue out pointer
+
+// After normal MIDI/LCD queue service and CV processing, once per ms.
+void usbd_midi_virtual_cv(void) {
+    static struct virtual_cv_state stream;
+    _Static_assert(USBD_MIDI_NUM_OUT_PORTS>=3 && MIDI_PORT_USB_DEV_OUT3==USBD_MIDI_PORT_OUT+2,
+        "Virtual CV requires USB cable 2");
+    if(power_ctrl_get_power_state()!=POWER_CTRL_STATE_ON ||
+            config_store_get_val(CONFIG_STORE_USB_CV)!=USB_CV_ON_TAG ||
+            USBD_Device.dev_state!=USBD_STATE_CONFIGURED) {
+        stream.active=0;
+        return;
+    }
+    int cv[4];
+    unsigned gates=analog_out_snapshot(cv);
+    virtual_cv_tick(&stream,1,gates,cv,usbd_midi_tx_q,&usbd_midi_tx_q_inp,
+        usbd_midi_tx_q_outp,USBD_MIDI_TX_QUEUE_BUFMASK);
+}
 
 // init the USBD MIDI device
 void usbd_midi_init(void) {

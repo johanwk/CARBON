@@ -11,7 +11,7 @@ class TestDisplay(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as tmp:
             program = Path(tmp) / 'fixture'
-            subprocess.run(['cc', '-Isrc', '-DGFX_REMLCD_MODE', 'src/gfx.c',
+            subprocess.run(['cc', '-Isrc', 'src/gfx.c',
                             *sorted(root.glob('src/text/font_*.c')),
                             'tools/remote_lcd/fixture.c', '-o', program], cwd=root, check=True)
             output = subprocess.check_output([program])

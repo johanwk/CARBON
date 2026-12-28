@@ -90,6 +90,8 @@ int gfx_load_font(int num, char *font_filename, int size);
 void gfx_draw_string(struct gfx_label *label);
 
 #ifdef GFX_REMLCD_MODE
+int gfx_remlcd_enabled(void);
+void gfx_remlcd_set_enabled(int enabled);
 // get a command byte from the remote LCD queue or -1 if no data is available
 int gfx_remlcd_get_byte(void);
 #endif

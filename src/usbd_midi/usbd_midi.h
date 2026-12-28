@@ -63,6 +63,7 @@ extern USBD_DescriptorsTypeDef USBD_MIDI_Desc;
 //
 // init the USBD MIDI device
 void usbd_midi_init(void);
+void usbd_midi_virtual_cv(void);
 
 // run the USBD timer task
 void usbd_midi_timer_task(void);

@@ -89,6 +89,9 @@
 #define CONFIG_STORE_GUI_DISP_TYPE 5
 #define CONFIG_STORE_REC_TIMING 6  // live recording timing (Step/Fine)
 #define CONFIG_STORE_ROOT_OUT 7  // root out settings, packed with a tag (root_out.c)
+#define CONFIG_STORE_REMOTE_LCD 8  // tagged Off; unused/cleared defaults to On
+#define CONFIG_STORE_USB_CV 9  // opt-in virtual CV on USB cable 2
+#define USB_CV_ON_TAG 0x43563101
 #define CONFIG_STORE_PATTERN_BANK 62  // start of the pattern bank
 // offset: 62-125 = patterns 0-63 (2 words = 8 bytes per pattern)
 // offset: 126 = pattern valid token
@@ -266,7 +269,9 @@
 // WARNING: DO NOT ENABLE THIS IN PRODUCTION CODE
 // The remote LCD mode will send large amounts of data over the USB dev port.
 //
-//#define GFX_REMLCD_MODE  // uncomment this to enable remote LCD mode
+#ifndef GFX_REMLCD_MODE
+#define GFX_REMLCD_MODE  // Standard feature; SYS > Remote LCD controls streaming.
+#endif
 #define GFX_REMLCD_MIDI_PORT (MIDI_PORT_USB_DEV_OUT2)  // spare port for remlcd mode
 #define GFX_REMLCD_BYTES_PER_MS 48  // number of bytes that will be sent per ms
 

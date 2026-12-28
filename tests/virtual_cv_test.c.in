@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <assert.h>
+#include <stdio.h>
+#include "../src/virtual_cv.h"
+int main(void) {
+    struct virtual_cv_state s={0}; uint8_t q[64][4]={0};
+    volatile uint32_t w=61;
+    int cv[4]={0,127,2048,4095};
+    virtual_cv_tick(&s,0,0,cv,q,&w,61,63); assert(w==61);
+    virtual_cv_tick(&s,1,5,cv,q,&w,61,63); assert(w==4);
+    for(int i=0;i<7;i++) {
+        unsigned j=(61+i)&63;
+        assert(q[j][0]==(i==6?0x27:0x24));
+        assert(fwrite(q[j]+1,1,3,stdout)==3);
+    }
+    virtual_cv_tick(&s,1,5,cv,q,&w,w,63);assert(w==4);
+    virtual_cv_tick(&s,1,0,cv,q,&w,w,63);assert(w==11);
+    virtual_cv_tick(&s,1,1,cv,q,&w,50,63);assert(w==11 && s.retry);
+    virtual_cv_tick(&s,1,1,cv,q,&w,w,63);assert(w==18 && !s.retry && q[13][2]==3);
+    s.ms=65535;s.sequence=127;
+    virtual_cv_tick(&s,1,15,cv,q,&w,w,63);assert(w==25 && q[20][2]==127 && q[20][3]==3);
+    virtual_cv_tick(&s,1,15,cv,q,&w,w,63);assert(w==32 && !q[27][2] && !q[27][3]);
+    for(int i=0;i<1000;i++) virtual_cv_tick(&s,1,15,cv,q,&w,w,63);
+    assert(w==((32+250*7)&63));
+}

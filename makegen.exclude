@@ -21,3 +21,8 @@
 #
 # excludes for makefile
 
+# Host-only sources (makegen matches exact paths).
+tools/remote_lcd/fixture.c
+tools/carbon-cv/tests/test.cpp
+tools/carbon-cv/tests/rack.cpp
+tools/carbon-cv/rack/Carbon.cpp

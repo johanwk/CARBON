@@ -21,6 +21,15 @@ void ILI948x_drv_send_pixels(uint16_t *pixels, int len) {
 
 int main(void) {
     gfx_init();
+    gfx_remlcd_set_enabled(1);
+    gfx_clear_screen(0); gfx_clear_screen(0);
+    if(gfx_remlcd_get_byte()!=0xf0) return 10;
+    gfx_remlcd_set_enabled(0);
+    for(int i=0;i<8;i++) if(gfx_remlcd_get_byte()<0) return 11;
+    if(gfx_remlcd_get_byte()!=0xf7 || gfx_remlcd_get_byte()!=-1) return 12;
+    gfx_clear_screen(0);
+    if(gfx_remlcd_get_byte()!=-1) return 13;
+    gfx_remlcd_set_enabled(1);
     // Saturate the queue, drain it, then exercise wraparound below.
     for(int i=0; i<1000; i++) gfx_fill_rect(0, 0, 1, 1, 0);
     for(int i=0; i<(GFX_REMLCD_CMD_BUFLEN-1)/18; i++) {

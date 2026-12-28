@@ -21,6 +21,7 @@
 #include "panel.h"
 #include "snapshot_keys.h"
 #include "overview_keys.h"
+#include "../gfx.h"
 #include "scene_mask_ui.h"
 #include "gui.h"
 #include "panel_menu.h"
@@ -952,8 +953,10 @@ void panel_handle_seq_input(int ctrl, int val) {
             case PANEL_SW_SONG_MODE:
 #ifdef GFX_REMLCD_MODE
                 // Shift + Song Mode refreshes without changing playback mode.
-                gui_force_refresh();
-                if(pstate.shift_state) break;
+                if(pstate.shift_state && gfx_remlcd_enabled()) {
+                    gui_force_refresh();
+                    break;
+                }
 #endif
                 if(!seq_ctrl_get_song_mode() && seq_engine_song_list_empty()) {
                     panel_toggle_song_edit();

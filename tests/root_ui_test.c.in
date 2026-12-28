@@ -107,7 +107,11 @@ int song_get_cv_output_scaling(int pair) {return 0;}
 int song_get_cvcal(int pair) {return 100+pair;}
 int song_get_cvoffset(int pair) {return pair;}
 static int cfg_rec_timing=-1;
-void config_store_set_val(int32_t addr,int32_t val) {if(addr==CONFIG_STORE_REC_TIMING) cfg_rec_timing=val;}
+static int lcd_on=1, cfg_lcd, cfg_usb_cv=-1;
+int32_t config_store_get_val(int32_t addr){return addr==CONFIG_STORE_USB_CV ? cfg_usb_cv : 0;}
+int gfx_remlcd_enabled(void){return lcd_on;}
+void gfx_remlcd_set_enabled(int on){lcd_on=on;}
+void config_store_set_val(int32_t addr,int32_t val) {if(addr==CONFIG_STORE_REC_TIMING) cfg_rec_timing=val; if(addr==CONFIG_STORE_REMOTE_LCD) cfg_lcd=val; if(addr==CONFIG_STORE_USB_CV) cfg_usb_cv=val;}
 static int ro_port_ui=-1,ro_chan_ui=14,ro_base_ui=60,ro_jack_ui=-1,ro_retrig_ui,ro_packs;
 int root_out_get_port(void){return ro_port_ui;} void root_out_set_port(int p){ro_port_ui=p;}
 int root_out_get_channel(void){return ro_chan_ui;} void root_out_set_channel(int c){ro_chan_ui=c;}
@@ -839,6 +843,17 @@ static void test_scope(void) {
     menu_port_ui=0; gui_clock_help_set(0);
 }
 int main(void) {
+    struct clock_menu_row usb;
+    panel_menu_sys_row(PANEL_MENU_SYS_USB_CV,&usb);assert(!strcmp(usb.value,"Off"));
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_USB_CV,1);
+    assert(cfg_usb_cv==USB_CV_ON_TAG);
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_USB_CV,-1);assert(!cfg_usb_cv);
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_REMOTE_LCD,-1);
+    assert(!lcd_on && cfg_lcd==REMOTE_LCD_OFF_TAG);
+    gstate.force_refresh=0;
+    panel_menu_overview_edit(PANEL_MENU_SYS,PANEL_MENU_SYS_REMOTE_LCD,1);
+    assert(lcd_on && !cfg_lcd && gstate.force_refresh);
+    gstate.force_refresh=0;
     panel_menu_edit_arp_item(PANEL_MENU_ARP_DISTRIBUTION,1);
     assert(ui_dist[0]==1 && ui_dist[2]==1 && !ui_dist[1]);
     panel_menu_edit_arp_item(PANEL_MENU_ARP_DISTRIBUTION,1);

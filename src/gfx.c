@@ -102,7 +102,7 @@
 
 // stuff needed for the remote LCD mode
 #ifdef GFX_REMLCD_MODE
-#warning GFX_REMLCD_MODE enabled - do not use for production!
+// Enabled by the configuration-load event, not before preferences are read.
 // commands
 #define GFX_REMLCD_CMD_CLEAR_SCREEN 0x60
 #define GFX_REMLCD_CMD_FILL_RECT 0x61
@@ -111,6 +111,8 @@
 struct gfx_remote_lcd {
     volatile uint8_t cmd_buf[GFX_REMLCD_CMD_BUFLEN];
     int cursor;
+    volatile uint8_t enabled;
+    int sending, discard_to;
     volatile int inp;
     volatile int outp;
 };
@@ -146,6 +148,8 @@ int gfx_init(void) {
 #ifdef GFX_REMLCD_MODE
     gfx_remlcd.inp = 0;
     gfx_remlcd.outp = 0;
+    gfx_remlcd.cursor = gfx_remlcd.discard_to = -1;
+    gfx_remlcd.sending = gfx_remlcd.enabled = 0;
 #endif
     return 0;
 }
@@ -174,16 +178,18 @@ void gfx_deinit_lcd(void) {
 void gfx_clear_screen(uint32_t color) {
     LCD_DRV_CLEAR(gfx_color_32to16(color));
 #ifdef GFX_REMLCD_MODE
-    gfx_remlcd_write_byte(MIDI_SYSEX_START);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID0);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID1);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID2);
-    gfx_remlcd_write_byte(MIDI_DEV_TYPE);
-    gfx_remlcd_write_byte(GFX_REMLCD_CMD_CLEAR_SCREEN);
-    gfx_remlcd_write_byte((gfx_color_32to16(color) >> 14) & 0x03);
-    gfx_remlcd_write_byte((gfx_color_32to16(color) >> 7) & 0x7f);
-    gfx_remlcd_write_byte(gfx_color_32to16(color) & 0x7f);
-    gfx_remlcd_write_byte(MIDI_SYSEX_END);
+    if(gfx_remlcd.enabled) {
+        gfx_remlcd_write_byte(MIDI_SYSEX_START);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID0);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID1);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID2);
+        gfx_remlcd_write_byte(MIDI_DEV_TYPE);
+        gfx_remlcd_write_byte(GFX_REMLCD_CMD_CLEAR_SCREEN);
+        gfx_remlcd_write_byte((gfx_color_32to16(color) >> 14) & 0x03);
+        gfx_remlcd_write_byte((gfx_color_32to16(color) >> 7) & 0x7f);
+        gfx_remlcd_write_byte(gfx_color_32to16(color) & 0x7f);
+        gfx_remlcd_write_byte(MIDI_SYSEX_END);
+    }
 #endif
 }
 
@@ -209,24 +215,26 @@ void gfx_fill_rect(int x, int y, int w, int h, uint32_t color) {
         LCD_DRV_SEND_PIXELS(buf, w);
     }
 #ifdef GFX_REMLCD_MODE
-    gfx_remlcd_write_byte(MIDI_SYSEX_START);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID0);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID1);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID2);
-    gfx_remlcd_write_byte(MIDI_DEV_TYPE);
-    gfx_remlcd_write_byte(GFX_REMLCD_CMD_FILL_RECT);
-    gfx_remlcd_write_byte((x >> 7) & 0x7f);
-    gfx_remlcd_write_byte(x & 0x7f);
-    gfx_remlcd_write_byte((y >> 7) & 0x7f);
-    gfx_remlcd_write_byte(y & 0x7f);
-    gfx_remlcd_write_byte((w >> 7) & 0x7f);
-    gfx_remlcd_write_byte(w & 0x7f);
-    gfx_remlcd_write_byte((h >> 7) & 0x7f);
-    gfx_remlcd_write_byte(h & 0x7f);
-    gfx_remlcd_write_byte((gfx_color_32to16(color) >> 14) & 0x03);
-    gfx_remlcd_write_byte((gfx_color_32to16(color) >> 7) & 0x7f);
-    gfx_remlcd_write_byte(gfx_color_32to16(color) & 0x7f);
-    gfx_remlcd_write_byte(MIDI_SYSEX_END);
+    if(gfx_remlcd.enabled) {
+        gfx_remlcd_write_byte(MIDI_SYSEX_START);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID0);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID1);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID2);
+        gfx_remlcd_write_byte(MIDI_DEV_TYPE);
+        gfx_remlcd_write_byte(GFX_REMLCD_CMD_FILL_RECT);
+        gfx_remlcd_write_byte((x >> 7) & 0x7f);
+        gfx_remlcd_write_byte(x & 0x7f);
+        gfx_remlcd_write_byte((y >> 7) & 0x7f);
+        gfx_remlcd_write_byte(y & 0x7f);
+        gfx_remlcd_write_byte((w >> 7) & 0x7f);
+        gfx_remlcd_write_byte(w & 0x7f);
+        gfx_remlcd_write_byte((h >> 7) & 0x7f);
+        gfx_remlcd_write_byte(h & 0x7f);
+        gfx_remlcd_write_byte((gfx_color_32to16(color) >> 14) & 0x03);
+        gfx_remlcd_write_byte((gfx_color_32to16(color) >> 7) & 0x7f);
+        gfx_remlcd_write_byte(gfx_color_32to16(color) & 0x7f);
+        gfx_remlcd_write_byte(MIDI_SYSEX_END);
+    }
 #endif
 }
 
@@ -262,36 +270,38 @@ void gfx_draw_string(struct gfx_label *label) {
     bg_color = gfx_color_32to16(label->bg_color);
     
 #ifdef GFX_REMLCD_MODE
-    gfx_remlcd_write_byte(MIDI_SYSEX_START);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID0);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID1);
-    gfx_remlcd_write_byte(SYSEX_MMA_ID2);
-    gfx_remlcd_write_byte(MIDI_DEV_TYPE);
-    gfx_remlcd_write_byte(GFX_REMLCD_CMD_DRAW_STRING);
-    gfx_remlcd_write_byte((label->x >> 7) & 0x7f);
-    gfx_remlcd_write_byte(label->x & 0x7f);
-    gfx_remlcd_write_byte((label->y >> 7) & 0x7f);
-    gfx_remlcd_write_byte(label->y & 0x7f);
-    gfx_remlcd_write_byte((label->w >> 7) & 0x7f);
-    gfx_remlcd_write_byte(label->w & 0x7f);
-    gfx_remlcd_write_byte((label->h >> 7) & 0x7f);
-    gfx_remlcd_write_byte(label->h & 0x7f);
-    gfx_remlcd_write_byte(label->font & 0x7f);
-    gfx_remlcd_write_byte((fg_color >> 14) & 0x03);
-    gfx_remlcd_write_byte((fg_color >> 7) & 0x7f);
-    gfx_remlcd_write_byte(fg_color & 0x7f);
-    gfx_remlcd_write_byte((bg_color >> 14) & 0x03);
-    gfx_remlcd_write_byte((bg_color >> 7) & 0x7f);
-    gfx_remlcd_write_byte(bg_color & 0x7f);
-    gfx_remlcd_write_byte(textlen & 0x7f);
-    for(textpos = 0; textpos < textlen; textpos ++) {
-        unsigned char ch = label->text[textpos];
-        gfx_remlcd_write_byte(ch < 128 ? ch : ' ');
+    if(gfx_remlcd.enabled) {
+        gfx_remlcd_write_byte(MIDI_SYSEX_START);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID0);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID1);
+        gfx_remlcd_write_byte(SYSEX_MMA_ID2);
+        gfx_remlcd_write_byte(MIDI_DEV_TYPE);
+        gfx_remlcd_write_byte(GFX_REMLCD_CMD_DRAW_STRING);
+        gfx_remlcd_write_byte((label->x >> 7) & 0x7f);
+        gfx_remlcd_write_byte(label->x & 0x7f);
+        gfx_remlcd_write_byte((label->y >> 7) & 0x7f);
+        gfx_remlcd_write_byte(label->y & 0x7f);
+        gfx_remlcd_write_byte((label->w >> 7) & 0x7f);
+        gfx_remlcd_write_byte(label->w & 0x7f);
+        gfx_remlcd_write_byte((label->h >> 7) & 0x7f);
+        gfx_remlcd_write_byte(label->h & 0x7f);
+        gfx_remlcd_write_byte(label->font & 0x7f);
+        gfx_remlcd_write_byte((fg_color >> 14) & 0x03);
+        gfx_remlcd_write_byte((fg_color >> 7) & 0x7f);
+        gfx_remlcd_write_byte(fg_color & 0x7f);
+        gfx_remlcd_write_byte((bg_color >> 14) & 0x03);
+        gfx_remlcd_write_byte((bg_color >> 7) & 0x7f);
+        gfx_remlcd_write_byte(bg_color & 0x7f);
+        gfx_remlcd_write_byte(textlen & 0x7f);
+        for(textpos = 0; textpos < textlen; textpos ++) {
+            unsigned char ch = label->text[textpos];
+            gfx_remlcd_write_byte(ch < 128 ? ch : ' ');
+        }
+        for(textpos = 0; textpos < textlen; textpos ++) {
+            gfx_remlcd_write_byte(label->highlight[textpos] == GFX_HIGHLIGHT_INVERT);
+        }
+        gfx_remlcd_write_byte(MIDI_SYSEX_END);
     }
-    for(textpos = 0; textpos < textlen; textpos ++) {
-        gfx_remlcd_write_byte(label->highlight[textpos] == GFX_HIGHLIGHT_INVERT);
-    }
-    gfx_remlcd_write_byte(MIDI_SYSEX_END);
 #endif
 
     // render each char
@@ -325,14 +335,30 @@ void gfx_draw_string(struct gfx_label *label) {
 }
 
 #ifdef GFX_REMLCD_MODE
+int gfx_remlcd_enabled(void) { return gfx_remlcd.enabled; }
+
+// Called on the timer side, like the consumer. Never reset the foreground
+// producer's cursor. Finish a started SysEx, dropping other queued commands.
+void gfx_remlcd_set_enabled(int enabled) {
+    if(!!enabled == gfx_remlcd.enabled) return;
+    if(gfx_remlcd.sending) gfx_remlcd.discard_to = gfx_remlcd.inp;
+    else gfx_remlcd.outp = gfx_remlcd.inp;
+    gfx_remlcd.enabled = !!enabled;
+}
+
 // get a command byte from the remote LCD queue or -1 if no data is available
 int gfx_remlcd_get_byte(void) {
     uint8_t byte;
-    if(gfx_remlcd.inp == gfx_remlcd.outp) {
+    if((!gfx_remlcd.enabled && !gfx_remlcd.sending) || gfx_remlcd.inp == gfx_remlcd.outp) {
         return -1;
     }
     byte = gfx_remlcd.cmd_buf[gfx_remlcd.outp];
     gfx_remlcd.outp = (gfx_remlcd.outp + 1) & GFX_REMLCD_CMD_BUFMASK;
+    gfx_remlcd.sending = byte != MIDI_SYSEX_END;
+    if(!gfx_remlcd.sending && gfx_remlcd.discard_to >= 0) {
+        gfx_remlcd.outp = gfx_remlcd.discard_to;
+        gfx_remlcd.discard_to = -1;
+    }
     return byte;
 }
 #endif

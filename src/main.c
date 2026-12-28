@@ -151,6 +151,7 @@ void rt_timer_task(void) {
         usbh_midi_timer_task();  // USB host
         config_store_timer_task();  // system config loading / saving
         cvproc_timer_task();  // hardware CV/gate/clock outputs
+        usbd_midi_virtual_cv();
         power_ctrl_timer_task();  // power control monitoring / switching
     }
 

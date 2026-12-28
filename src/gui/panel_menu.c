@@ -21,6 +21,13 @@
 #include "panel_menu.h"
 #include <string.h>
 #include "gui.h"
+#include "../gfx.h"
+#define REMOTE_LCD_OFF_TAG 0x4c434400
+static void panel_remote_lcd(int on) {
+    if(gfx_remlcd_enabled()==on) return;
+    gfx_remlcd_set_enabled(on);
+    if(on) gui_force_refresh();
+}
 #include "../config.h"
 #include "../config_store.h"
 #include "../seq/arp.h"
@@ -539,11 +546,13 @@ void panel_menu_handle_state_change(int event_type, int *data, int data_len) {
             panel_menu_set_timeout(config_store_get_val(CONFIG_STORE_MENU_TIMEOUT));
             seq_engine_set_rec_timing(config_store_get_val(CONFIG_STORE_REC_TIMING));
             root_out_unpack(config_store_get_val(CONFIG_STORE_ROOT_OUT));
+            panel_remote_lcd(config_store_get_val(CONFIG_STORE_REMOTE_LCD)!=REMOTE_LCD_OFF_TAG);
             break;
         case SCE_CONFIG_CLEARED:
             panel_menu_set_timeout(PANEL_MENU_TIMEOUT_DEFAULT);
             seq_engine_set_rec_timing(SEQ_REC_TIMING_STEP);
             root_out_unpack(0);
+            panel_remote_lcd(1);
             break;
         default:
             break;
@@ -1232,6 +1241,16 @@ static void panel_menu_sys_row(int item, struct clock_menu_row *row) {
             snprintf(row->name,sizeof(row->name),"%s","Root Retrig");
             snprintf(row->value,sizeof(row->value),"%s",root_out_get_retrig() ? "On" : "Off");
             break;
+        case PANEL_MENU_SYS_USB_CV:
+            snprintf(row->subtitle,sizeof(row->subtitle),"USB Port 3");
+            snprintf(row->name,sizeof(row->name),"USB CV");
+            snprintf(row->value,sizeof(row->value),"%s",config_store_get_val(CONFIG_STORE_USB_CV)==USB_CV_ON_TAG?"On":"Off");
+            break;
+        case PANEL_MENU_SYS_REMOTE_LCD:
+            snprintf(row->subtitle,sizeof(row->subtitle),"USB Port 2");
+            snprintf(row->name,sizeof(row->name),"Remote LCD");
+            snprintf(row->value,sizeof(row->value),"%s",gfx_remlcd_enabled()?"On":"Off");
+            break;
         case PANEL_MENU_SYS_REC_TIMING: {
             static const char *const names[] = {"Step", "Fine"};
             snprintf(row->subtitle,sizeof(row->subtitle),"%s","Live Recording");
@@ -1704,6 +1723,17 @@ static void panel_menu_edit_sys_item(int item,int change) {
             root_out_set_retrig(seq_utils_clamp(root_out_get_retrig() + change, 0, 1));
             config_store_set_val(CONFIG_STORE_ROOT_OUT, root_out_pack());
             break;
+        case PANEL_MENU_SYS_USB_CV:
+            if(change) config_store_set_val(CONFIG_STORE_USB_CV,change>0?USB_CV_ON_TAG:0);
+            break;
+        case PANEL_MENU_SYS_REMOTE_LCD: {
+            int on=seq_utils_clamp(gfx_remlcd_enabled()+change,0,1);
+            if(on!=gfx_remlcd_enabled()) {
+                panel_remote_lcd(on);
+                config_store_set_val(CONFIG_STORE_REMOTE_LCD,on?0:REMOTE_LCD_OFF_TAG);
+            }
+            break;
+        }
         case PANEL_MENU_SYS_REC_TIMING:
             seq_engine_set_rec_timing(seq_utils_clamp(seq_engine_get_rec_timing() + change,
                 SEQ_REC_TIMING_STEP, SEQ_REC_TIMING_MAX));
@@ -1849,6 +1879,8 @@ const char *panel_menu_overview_help(int mode,int item,int line) {
         if(item==PANEL_MENU_SYS_ROOT_OCTAVE) return line?"C4 (60) = many synths' C3.":"Octave of the root note.";
         if(item==PANEL_MENU_SYS_ROOT_CV) return line?"F#..F = -0.5..+0.42 V.":"Root CV pair (takes it over).";
         if(item==PANEL_MENU_SYS_ROOT_RETRIG) return line?"Short gate low on change.":"Retrigger root gate.";
+        if(item==PANEL_MENU_SYS_USB_CV) return line?"Global; default Off.":"CV/Gates on USB Port 3.";
+        if(item==PANEL_MENU_SYS_REMOTE_LCD) return line?"Shift+Song Mode: redraw.":"Mirror LCD on USB Port 2.";
         if(item==PANEL_MENU_SYS_REC_TIMING) return line?"Fine: in-step delay 1/8-7/8.":"Live rec: Step snaps to grid.";
         return line?"Global preference, not song.":"Menu/editor inactivity limit.";
     }
