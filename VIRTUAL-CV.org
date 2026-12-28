@@ -85,15 +85,111 @@ repeated Shift+Song Mode redraws and dense musical MIDI. Compare sequence
 gaps, device intervals, host interarrival jitter and missed edges. Check
 stop, short gates, Rotate and unison, CPU margin and physical gate timing.
 Agree voltage reference and scaling before Rack playback.
-* TODO V3 — VCV Rack input
-Verify the selected backend accepts the chosen packet format. Build an
-original four CV/four gate module with device selection, connection/loss
-indication, documented voltage reference, bounded timestamp interpolation
-and disconnect gate safety. Keep MIDI I/O off the audio thread. Test multiple
-sample rates and save/reload. Compare live patch with physical reference.
+** DONE Compare Track Gate 100% with 200% on Song 19
+100%: 4025 frames/16 s, no sequence gaps, 27 attacks, 88 ms gates. All 25
+estimated target shifts within two codes. Shorter input, same Arp Gate.
+* DONE V3a — portable C++ receiving engine
+** DONE Strict decoder, timing, gates and statistics
+=tools/carbon-cv/core/receiver.hpp= is header-only C++11. One serialized
+MIDI producer calls Inbox::receive; one audio consumer drains a snapshot
+before each Receiver::tick(sampleRate). Two fixed 64-frame rings; no driver,
+allocation, locks or logging on the consumer. After stopping the producer,
+call invalidate before port changes. Inbox overflow also invalidates old
+entries. Only audio reads Receiver stats; publish UI snapshots separately.
+
+Start 10 ms behind first frame (two 4 ms intervals plus 2 ms margin;
+4–32 ms selectable). Interpolate codes linearly between timestamped states,
+or hold for hard steps. Linear can anticipate a jump by one interval.
+Switch all gate bits together at the frame, not on arrival. Track peak
+lookahead per 500 ms and limit playback correction to ±0.2% for drift.
+This assumes audio ticks track elapsed time; adapter must invalidate after
+suspension. Device time alone cannot reveal stale data already in USB.
+
+Count modulo-128 missing attempts only on plausible forward deltas; ignore
+repeated seq/time without refreshing timeout. Modulo-65536 intervals >50 ms,
+impossible attempt rates, or >4 ms with no missing attempt re-prime, as do
+late catch-up and excessive backlog. A reset exactly resembling wrap is
+ambiguous. Hold on underrun; drop gates on disconnect or 50 ms silence,
+retain last CV. Adapter should hold last mapped volts until playing and use
+0/10 V gates. Dropped short pulses cannot be reconstructed.
+** DONE Nominal mapping
+=config.h= and =cvproc_build_scale= use MIDI 60 at 2048 + jack offset;
+Q4 semitone = 575 (1 V/oct) or 690 (1.2 V/oct) + jack calibration.
+=cvproc_target= includes bend and clamps. Snapshot reports desired codes,
+not measured voltage. Rack C4 = 0 V: subtract that jack centre and divide
+by 12*Q4_step/16. Raw bipolar estimate uses (code-2048)/431.25 V (about
+±4.75 V), independent of note settings. V1 cannot identify mode, offset
+(±450), calibration (±100), clipping history or actual electrical transfer.
+Expose per-jack settings, default 1 V/oct, zero corrections; no guessing.
+** DONE Host and passive stream checks
+#+begin_src sh
+sh tools/carbon-cv/tests/run.sh
+CXXFLAGS='-fsanitize=address,undefined' sh tools/carbon-cv/tests/run.sh
+PYTHON=/tmp/carbon-lcd/bin/python sh tools/carbon-cv/tests/run.sh --live
+#+end_src
+Apple Clang arm64 normal and ASan/UBSan, plus x86_64 via Rosetta passed.
+44.1/48/96 kHz synthetic jitter/batching, one-ms simultaneous pulses,
+constant/interrupted ramps and hold; separate wrap, gaps, duplicates,
+restart, disconnect, exhaustion, mapping and ±1000 ppm drift tests.
+Python agreed on 2000 generated vectors and 750 fresh Port 3 messages.
+Separate two-second passive observation: 500 frames, no gaps or edges,
+7.6 ms max polling gap. Not musical, physical voltage or hotplug validation.
+* NEXT V3b — native VCV Rack module
+** DONE Inspect Rack MIDI backend and local environment
+Installed Free 2.2.3 is x86_64 on arm64. No matching SDK found in checked
+locations. Candidate: https://vcvrack.com/downloads/Rack-SDK-2.2.3-mac-x64.zip
+Use an isolated temporary SDK with x86_64 compiler target; no plugin install.
+Rack v2.2.3 src/rtmidi.cpp enables SysEx and copies the entire vector;
+src/midi.cpp bypasses channel filtering for system messages. Prefer custom
+midi::Input::onMessage to InputQueue (mutex). Check subscription teardown
+while streaming and actual Rack delivery; direct RtMidi only if necessary.
+** DONE Build Rack adapter and original panel; select and persist MIDI input
+** DONE Expose A–D CV and gates plus four-channel polyphonic CV and gate outputs
+** DONE Add connection/loss indicators, build instructions and test patch recipe
+** DONE Native macOS build and headless smoke checks
+Updated user-local Rack Free 2.6.6 universal supersedes the Intel target
+above. User supplied /tmp/Rack-SDK (arm64). The 2.6.6 RtMidi backend also
+passes complete SysEx. Built ad-hoc signed arm64 package, verified signature
+and loaded its dylib against the updated application's libRack. Headless
+harness verified creation, channel counts, parameter and MIDI JSON restore
+(not full Rack patch loading). Fake driver tested Port 3 preference, mono/poly
+agreement, gate levels, disconnect and unsubscribe with queued data. No
+concurrent hardware teardown test. The harness alone uses Rack's internal
+Engine constructor (deprecation warning). No plugin installed by assistant.
+#+begin_src sh
+make -C tools/carbon-cv/rack dist
+# macOS only: rebuild, load and exercise with user-local Rack
+sh tools/carbon-cv/tests/rack.sh
+#+end_src
+** DONE Player: live CARBON playback in Rack
+Player confirmed both polyphonic CV/gate and individual outputs work.
+This verifies live reception and playback, not pitch accuracy or timing.
+** TODO Player: verify patch reload, hotplug and safe removal
+Quit Rack. Copy CarbonVirtualCV-2.0.0-mac-arm64.vcvplugin from
+=tools/carbon-cv/rack/dist/= into
+=~/Library/Application Support/Rack2/plugins-mac-arm64/= only if no
+existing CarbonVirtualCV package or folder. Start user-local Rack, search
+CARBON USB CV. Right-click for MIDI input (auto CARBON Port 3), buffer,
+interpolation and jack settings. LINK indicates playing, LOSS flashes on
+stream discontinuity, starvation or overflow. If reconnect is missed,
+reselect the port. V1 cannot supply calibration; match the hardware manually.
+
+New patch: poly CV → VCO V/OCT; poly GATE → ADSR GATE; VCO sine → VCA IN;
+ADSR → VCA CV; VCA → SUM → attenuator → Audio at low level. Compare mono A
+and poly channel 1 on Scope. Try Song 19, save as a new patch, reopen, check
+settings. Verify gate release and CV hold with USB CV off, reconnect, then
+remove module while streaming. Rack driver subscription concurrency and
+real hotplug remain unverified. Stop before V4.
+* TODO V3c — musical validation and portability
+** TODO Compare Rack with physical CV/Scope using Song 19; check pitch, latency and gate edges
+** TODO Exercise patch reload, hotplug, multiple sample rates and macOS/Windows/Linux builds
 * TODO V4 — clock and transport
 Version the protocol for clock, run and reset. Define PPQ, start vs continue,
 external sync and pulse widths; test ordering across wrap, stops and loss.
 * TODO Optional V5 — independent virtual signals
 Only after V4 review: assess per-track virtual voices, Bias, Euclidean pulses,
 Root, Magic and scene signals against bandwidth and realtime budgets.
+* TODO V6 — standalone audio bridge
+** TODO Reuse V3a with independent MIDI and audio adapters, initially BlackHole on macOS
+** TODO Map CV A–D and gates to eight channels; document scaling, routing, latency and disconnect safety
+BlackHole is not required for V3. Keep alternative Windows/Linux backends possible.

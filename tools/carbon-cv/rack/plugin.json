@@ -1,0 +1,13 @@
+{
+  "slug": "CarbonVirtualCV",
+  "name": "CARBON Virtual CV",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "author": "CARBON Virtual CV contributors",
+  "modules": [{
+    "slug": "CarbonUSB",
+    "name": "CARBON USB CV",
+    "description": "Receive four commanded CV and gate pairs from CARBON USB MIDI Port 3",
+    "tags": ["MIDI", "Polyphonic", "External"]
+  }]
+}

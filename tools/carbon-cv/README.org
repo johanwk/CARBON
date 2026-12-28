@@ -1,0 +1,69 @@
+#+title: CARBON USB CV for VCV Rack 2
+
+Play Rack instruments from CARBON's four CV and gate outputs over USB MIDI.
+The module follows CARBON's own pitch allocation, glide and articulation.
+It does not transmit audio or require a virtual audio driver.
+
+* Install on Apple Silicon
+
+Use a community firmware build with *SYS → USB CV* and run Rack natively.
+The initial tested combination is Rack Free 2.6.6 on macOS ARM64. This
+plugin package does not run under Rosetta, on Intel Macs or on other OSes.
+
+1. Quit Rack. In Finder press Command-Shift-G and enter
+   =~/Library/Application Support/Rack2/plugins-mac-arm64/=.
+2. Copy =CarbonVirtualCV-2.0.0-mac-arm64.vcvplugin= there without unpacking
+   it. If another CarbonVirtualCV installation exists, back it up outside
+   the plugin directory first. Restart Rack and search for *CARBON USB CV*.
+3. Connect CARBON in sequencer mode. Turn on *SYS → USB CV*. The module
+   looks for =CARBON Port 3=. Right-click to choose a different input if
+   the name differs. LINK indicates valid playback, not merely a USB cable.
+
+* First sound
+
+Start with the monitor level down. Route a melodic track to CV and play
+some notes. No MIDI-CV module is needed.
+
+- One voice: CV A → VCO V/OCT, GATE A → ADSR GATE, ADSR → VCA CV,
+  VCO sine → VCA input, VCA output → attenuator → Audio.
+- Four voices: use the two POLYPHONIC sockets instead. Channels 1–4 are
+  A–D, identical to the individual outputs. Use polyphonic modules and
+  sum the voices before your attenuator. Gates are 0 or 10 V.
+- For a moving accompaniment, select Cascade on CARBON. Patch gate A to
+  the lead envelope and optionally sustain the other envelopes with a
+  constant positive gate. Their CVs continue to shift independently.
+
+* Example patch: carbon1.vcv
+
+The patch uses CARBON USB CV, Rack's Audio module, VCV Fundamental
+(VCO, ADSR and VCA-1) and Typhoon from Negative Damage. Install these
+modules before opening the patch. Start with your monitor level down,
+select your audio device, then check LINK and the four gate indicators.
+
+* Right-click settings
+
+Settings are stored in the Rack patch. Match each pitch jack to CARBON's
+1 V/oct or 1.2 V/oct setting. Both produce Rack 1 V/oct with middle C at
+0 V. Copy the jack's calibration and offset if nonzero: the stream cannot
+supply them. Raw bipolar is for modulation (nominally about ±4.75 V), not
+an electrical measurement. Linear joins adjacent samples; sample and hold
+keeps deliberate steps sharp. Start with the 10 ms buffer.
+
+If LOSS flashes, try a larger buffer and temporarily disable Remote LCD.
+LOSS includes starvation or a stream restart, not just missing packets.
+After 50 ms without fresh data gates fall and CV holds. If LINK stays dark,
+check USB CV and reselect Port 3. Spike-length gates can be missed; the
+stream samples at 250 Hz plus gate changes checked every millisecond.
+
+* Build from the repository root
+
+Use the matching Rack 2 SDK and VCV's plugin build prerequisites. The
+Makefile defaults to =/tmp/Rack-SDK=. The package appears in
+=tools/carbon-cv/rack/dist/=. These commands do not install it.
+
+#+begin_src sh
+sh tools/carbon-cv/tests/run.sh
+make -C tools/carbon-cv/rack RACK_DIR=/tmp/Rack-SDK dist
+#+end_src
+
+See [[file:../../VIRTUAL-CV.org][engineering notes]] for the protocol, tests and remaining validation.
