@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lenient reading of saved songs: invalid stored values are repaired, with
-//! one message per change. Songs without a 1.34..1.39 header are not guessed.
+//! one message per change. Songs without a 1.34..1.40 header are not guessed.
 use crate::{restore,song,SONG_SIZE};
 
 /// Firmware song_clear() image, written by tests/sanitize_test.c.in. The
@@ -14,7 +14,7 @@ fn kind_name(code:u8)->String{
 }
 /// Return the repaired image and the list of repairs (empty if none were needed).
 pub fn repair(data:&[u8])->Result<(Vec<u8>,Vec<String>),String>{
- if !restore::header_valid(data){return Err("Source must be complete 1.34..1.39 SONG image (older songs: LOAD and SAVE on CARBON first)".into());}
+ if !restore::header_valid(data){return Err("Source must be complete 1.34..1.40 SONG image (older songs: LOAD and SAVE on CARBON first)".into());}
  let defaults=defaults()?;if defaults.len()!=SONG_SIZE{return Err("Default template has wrong size".into());}
  let mut d=data.to_vec();let mut out=vec![];
  for i in 0..2304{let o=1824+i*6;

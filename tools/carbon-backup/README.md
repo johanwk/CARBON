@@ -27,7 +27,7 @@ an archive, copy a token, select ports or supply firmware/stopped flags.
 Each command asks you to stop CARBON and leave it undisturbed. Type
 `download 37` or `replace 37` at the prompt; anything else cancels before
 connecting. Upload also states the supported firmware: currently the installed
-1.38-jwk-rc1 for 1.38 sources, 1.37-jwk-rc1 (or compatible 1.37-jwk-scn1) for 1.37 sources, or 1.36-jwk-rc1 (also 1.36-jwk-snp3) for 1.36 sources. The tool cannot detect
+1.40-jwk-rc1 for 1.40 sources, 1.39-jwk-rc1 for 1.39 sources, 1.38-jwk-rc1 for 1.38 sources, 1.37-jwk-rc1 (or compatible 1.37-jwk-scn1) for 1.37 sources, or 1.36-jwk-rc1 (also 1.36-jwk-snp3) for 1.36 sources. The tool cannot detect
 firmware or stop playback automatically. The prompt replaces the old switches;
 confirm only if its conditions are true. Piped input cannot authorize a transfer.
 
@@ -42,7 +42,7 @@ After uploading, **LOAD the target song from the panel**, rather than saving
 stale RAM over it. Download reads saved flash, not unsaved edits or host-only
 JSON annotations. It creates a new file and never overwrites an existing one.
 On failure an empty/incomplete output or recovery directory may remain.
-JSON download requires a decodable 1.34 to 1.38 song; the advanced raw backup
+JSON download requires a decodable 1.34 to 1.40 song; the advanced raw backup
 command remains available for blank, damaged or unsupported images.
 
 
@@ -70,7 +70,10 @@ It is a blank starting song derived from a verified song36 capture. Its example
 notes and arrangement were removed. Outputs are disabled until conversion
 sets them; calibration offsets are zero. It is not a backup of your device.
 
-The default is schema5/profile `carbon-1.38-arp-chord`.
+The default is schema5/profile `carbon-1.38-arp-chord`. Versions 1.39 and
+1.40 share this profile. Preserve the source image: it carries the tagged
+Euclidean Arp and CV Distribution settings. For 1.40 songs use
+`--firmware-community-1.40` with advanced restore. Keep older backups.
 It contains no Notes, Scn, Gli or CCi events. For older firmware, supply the
 retained `default-1.37.json` or `default-1.36.json` explicitly to `convert`;
 templates are not implicitly migrated. Confirm the source-matching firmware

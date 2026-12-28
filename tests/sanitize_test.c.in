@@ -54,6 +54,9 @@ int main(void) {
     write_mode = getenv("CARBON_WRITE_FIXTURES") != NULL;
     memset(&song, 0, sizeof(song)); song_clear();
     assert(song_sanitize() == 0);                       // defaults are valid
+    assert(song.song_version == 0x00010028); // fresh 1.40 image
+    // Compare the complete payload against the frozen 1.39 repair vectors.
+    song.song_version = 0x00010027;
     fixture("song-clear-1.39.bin", &song);
     struct song_data clean = song;
     make_invalid();

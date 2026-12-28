@@ -18,7 +18,7 @@ Everyday song transfers:
 CARBON Port 1 is automatic; no firmware/stopped flags or token copying.
 Follow the confirmation prompt and keep CARBON stopped and undisturbed.
 Upload saves a recovery backup and verifies readback. Then LOAD the song.
-Upload supports community 1.36/1.37/1.38; confirm the source-matching firmware prompt.
+Upload supports community 1.36 through 1.40; confirm the source-matching firmware prompt.
 
 Other commands:
 

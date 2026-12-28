@@ -24,10 +24,10 @@ pub fn arguments(args:&[String])->Result<(bool,usize,String),String>{
 
 
 pub fn firmware_assertion(raw:&[u8])->Result<&'static str,String>{
- match raw.first(){Some(36)=>Ok("--firmware-community-1.36"),Some(37)=>Ok("--firmware-community-1.37"),Some(38)=>Ok("--firmware-community-1.38"),Some(39)=>Ok("--firmware-community-1.39"),_=>Err("Simple upload requires a 1.36, 1.37, 1.38 or 1.39 source".into())}
+ match raw.first(){Some(36)=>Ok("--firmware-community-1.36"),Some(37)=>Ok("--firmware-community-1.37"),Some(38)=>Ok("--firmware-community-1.38"),Some(40)=>Ok("--firmware-community-1.40"),Some(39)=>Ok("--firmware-community-1.39"),_=>Err("Simple upload requires a 1.36, 1.37, 1.38, 1.39 or 1.40 source".into())}
 }
 pub fn firmware_description(raw:&[u8])->Result<&'static str,String>{
- match firmware_assertion(raw)? {"--firmware-community-1.39"=>Ok("1.39-jwk-rc1 (tracker, Rec Timing; 1.38 format)"),"--firmware-community-1.38"=>Ok("1.38-jwk-rc2 or 1.39-jwk-rc1 (arp Chord)"),"--firmware-community-1.37"=>Ok("1.37-jwk-rc1 (or compatible 1.37-jwk-scn1; scene gates)"),_=>Ok("1.36-jwk-rc1 (or compatible 1.36-jwk-snp3)")}
+ match firmware_assertion(raw)? {"--firmware-community-1.40"=>Ok("1.40-jwk-rc1 (Euclidean Arp and CV Distribution)"),"--firmware-community-1.39"=>Ok("1.39-jwk-rc1 (tracker, Rec Timing; 1.38 format)"),"--firmware-community-1.38"=>Ok("1.38-jwk-rc2 or 1.39-jwk-rc1 (arp Chord)"),"--firmware-community-1.37"=>Ok("1.37-jwk-rc1 (or compatible 1.37-jwk-scn1; scene gates)"),_=>Ok("1.36-jwk-rc1 (or compatible 1.36-jwk-snp3)")}
 }
 pub fn validate_upload(text:&str)->Result<Vec<u8>,String>{
     let doc=crate::json::parse(text)?;
