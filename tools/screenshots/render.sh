@@ -56,7 +56,8 @@ if [ "$OUT" = docs/screenshots/fixtures ] && [ "$LAYOUT" = a ]; then
         docs/screenshots/step-anatomy.svg
     echo docs/screenshots/step-anatomy.svg
     for card in "lanes 20-drum-lanes-p1" "laneedit 23-drum-lane-edit" \
-            "songtracker 26-song-tracker" "edittracker 28-step-edit-tracker"; do
+            "songtracker 26-song-tracker" "edittracker 28-step-edit-tracker" \
+            "chordcircle 29-chord-dial-cv" "cvscope 35-cv-scope"; do
         set -- $card
         python3 tools/screenshots/annotate.py "$1" "$OUT/$2-lcda.png" docs/screenshots/card-$1.svg
         echo docs/screenshots/card-$1.svg

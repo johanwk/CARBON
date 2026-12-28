@@ -229,9 +229,12 @@ int song_clipboard_unpaste(int t,int s) {return 0;}
 int song_get_arp_enable(int s,int t) { return t==3; }
 int song_get_arp_gate_time(int s,int t) { return 12; }
 int song_get_arp_type(int s,int t) { return 0; }
-int song_get_cv_distribution(int t){return 0;}
+static int fx_arp_menu;
+int song_get_cv_distribution(int t){return fx_arp_menu ? CV_DIST_CASCADE : CV_DIST_NORMAL;}
 void song_set_cv_distribution(int t,int mode){}
-struct arp_rhythm song_get_arp_rhythm(int s,int t) {return ARP_RHYTHM_DEFAULT;}
+struct arp_rhythm song_get_arp_rhythm(int s,int t) {
+    return fx_arp_menu ? (struct arp_rhythm){ARP_RHYTHM_MUTE,16,7,2} : ARP_RHYTHM_DEFAULT;
+}
 void song_set_arp_rhythm(int s,int t,struct arp_rhythm r) {}
 int song_get_bias_track(int s,int t) { return fx_bias[s][t]; }
 int song_get_cv_bend_range(void) { return 2; }
@@ -536,6 +539,9 @@ int main(int argc,char **argv) {
         }
         boot(screen); gui_overview_open(PANEL_MENU_CLOCK); bad|=shot(argv[1],"04-clock-overview",screen);
         boot(screen); gui_track_overview_open(5); gui_overview_page(9); gui_overview_page(-1); /* DRUM: Settings page */
+        fx_arp_menu=1;
+        boot(screen); gui_overview_open(PANEL_MENU_ARP); bad|=shot(argv[1],"37-arp-overview",screen);
+        fx_arp_menu=0;
         bad|=shot(argv[1],"05-track-overview",screen);
         boot(screen); gui_scene_overview_open(1); gui_overview_page(9); /* Settings page */
         bad|=shot(argv[1],"06-scene-overview",screen);

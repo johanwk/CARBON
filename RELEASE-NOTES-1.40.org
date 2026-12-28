@@ -1,0 +1,100 @@
+#+title: CARBON community firmware 1.40 RC1 — draft release notes
+#+options: ^:nil -:nil toc:nil num:nil
+
+Unofficial community build for Kilpatrick Audio CARBON. Changes since
+=community-1.39-rc1=. The System menu displays =1.40-jwk-rc1=.
+Keep the draft bundle private pending version, compatibility and release checks.
+
+* Highlight: copy a phrase from one song to another
+
+Reuse a drum pattern, chord progression or Bias sequence directly on CARBON.
+The motion window selects the phrase; the Step Edit cursor selects where
+it goes.
+
+- *Edit + Load* in Step Edit copies the entire motion window, including
+  rests, all six event slots, ratchets and delays.
+- *Edit + Record* pastes at the cursor, replacing complete steps. The range
+  wraps at step 64. The destination keeps its own track settings.
+- *Tap Record again while holding Edit* to undo immediately. You can also
+  release both buttons and repeat Edit + Record at the same step. Empty
+  steps return to empty.
+
+The clipboard survives pastes, undo and song changes. Copy again to replace
+its contents, or switch off to clear it.
+
+* Seeing the music
+
+Hold a VOICE track button and turn Motion Start past Settings to see the
+chord circle. Follow the notes around the key, spot pitches outside the
+scale and read the suggested chord name. Turn one page further for CV Scope.
+The four traces show pitch movement and gate activity across the outputs.
+Press Shift+Arp to adjust the arpeggiator while watching the traces.
+
+In Step Edit, hold the selected VOICE track button to cycle through grid,
+tracker, chord circle and scope. The edit controls and lower display stay
+with you as you change views. See the illustrated user guide for both displays.
+
+* Expressive CV sequencing
+
+With glide enabled, polyphonic voice leading assigns new notes to available
+jacks to reduce pitch movement. Each jack starts its next glide from the
+voltage it has already reached. The outer curve settings give slower starts
+or quicker attacks; values 32–96 retain their previous response. CV tracks
+can also use unison pitches in Step Edit.
+
+Use SYS → Root Out settings to follow the key with a held MIDI note or a
+reserved CV/gate pair. Check routing before reserving a jack. Bias can
+control glide duration and curve with CCi 34/35. Back up your song before
+using CCi 36: it triggers Magic and rewrites step events.
+
+* A more expressive arpeggiator
+
+Set Euclidean Length, Hits and Rotation to place attacks. Mute keeps the
+pitch sequence moving through rests. Hit saves the next pitch for the next
+permitted attack. Rhythm settings belong to each scene and track.
+
+CV Distribution applies to a track across scenes. Rotate passes successive
+attacks between free jacks. Cascade shifts pitch targets along the group
+on every accepted attack. Its staggered gates leave room for longer releases:
+
+#+begin_example
+Attack   1  2  3  4  5  6  7  8
+Gates    A AB AC AB AD AB AC AB
+#+end_example
+
+Rests preserve the position. The letters follow usable jack order. A
+four-voice pitch group with an exclusive melodic Arp route gives the full
+pattern. Existing experimental Cascade users will hear fewer retriggers.
+
+* CARBON and VCV Rack
+
+Enable SYS → USB CV in sequencer mode and add CARBON USB CV in Rack.
+Port 3 carries all four CV and gate pairs, including glide and Arp movement.
+Use the individual sockets or the four-channel polyphonic outputs. Physical
+outputs remain active. No virtual audio driver is required.
+
+The compiled plugin targets native Apple Silicon Rack 2. The tested host
+is Rack Free 2.6.6. The included =carbon1.vcv= uses VCV Fundamental and
+Negative Damage Typhoon. Lower the monitor level and select your own audio
+device. See [[file:tools/carbon-cv/README.org][Rack installation and controls]] for pitch calibration and buffering.
+
+* Desktop integration
+
+Remote LCD mirrors CARBON on USB MIDI Port 2. The setting defaults to On;
+USB CV defaults to Off. The optional [[file:tools/remote_lcd/README.md][Python viewer]] uses the supplied
+font sources. Press Shift+Song Mode to refresh. Port 1 remains available
+for musical MIDI. The source bundle also includes =tools/virtual_cv.py=
+for checking the Port 3 stream.
+
+* Before updating
+
+- Back up songs and keep the previous firmware and original backups.
+  Test with copies. Older songs upgrade in memory. Saving writes the 1.40 header.
+  Use the included carbon-backup source for 1.40 songs. Schema 5 preserves
+  Euclidean Arp and CV Distribution in the original image. Keep that image
+  intact during JSON editing. Hardware restore and downgrade remain unverified.
+- USB congestion can drop CV updates and short gates. Rack holds the last
+  CV and drops gates after 50 ms of silence. USB hotplug, simultaneous
+  heavy LCD/MIDI traffic and electrical timing remain test targets.
+- The compiled plugin currently covers macOS ARM64 only. Windows, Linux
+  and Intel builds remain unverified.

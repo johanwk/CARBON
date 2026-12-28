@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 770" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="#d98a1f"/></marker></defs>
+<rect width="1260" height="770" fill="#fff"/>
+<text x="630.0" y="48" text-anchor="middle" font-size="32" font-weight="bold" fill="#222">Reading the chord circle</text>
+<text x="630.0" y="80" text-anchor="middle" font-size="18" fill="#777">Hold a VOICE track button, then turn Motion Start one page beyond Settings.</text>
+<rect x="422" y="102" width="416.0" height="616.0" rx="10" fill="#333"/>
+<image x="430" y="110" width="400.0" height="600.0" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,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"/>
+<rect x="482.5" y="225.0" width="112.5" height="12.5" fill="none" stroke="#d98a1f" stroke-width="2.5" rx="3"/>
+<rect x="647.5" y="501.25" width="72.5" height="15.0" fill="none" stroke="#d98a1f" stroke-width="2.5" rx="3"/>
+<line x1="360" y1="231.25" x2="500.0" y2="231.25" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="176.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="198.25" r="13" fill="#d98a1f"/>
+<text x="40" y="204.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">1</text>
+<text x="62" y="205.25" font-size="21" font-weight="bold" fill="#222">Track and routing</text>
+<text x="36" y="230.25" font-size="17" fill="#333">T1 is the selected track. CV</text>
+<text x="36" y="252.25" font-size="17" fill="#333">indicates that one of its</text>
+<text x="36" y="274.25" font-size="17" fill="#333">destinations uses the CV outputs.</text>
+<line x1="360" y1="357.25" x2="552.5" y2="335.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="302.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="324.25" r="13" fill="#d98a1f"/>
+<text x="40" y="330.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">2</text>
+<text x="62" y="331.25" font-size="21" font-weight="bold" fill="#222">One place per pitch</text>
+<text x="36" y="356.25" font-size="17" fill="#333">C appears once on the circle.</text>
+<text x="36" y="378.25" font-size="17" fill="#333">Notes an octave apart share a</text>
+<text x="36" y="400.25" font-size="17" fill="#333">position.</text>
+<line x1="360" y1="483.25" x2="587.5" y2="375.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="428.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="450.25" r="13" fill="#d98a1f"/>
+<text x="40" y="456.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">3</text>
+<text x="62" y="457.25" font-size="21" font-weight="bold" fill="#222">Key and chord</text>
+<text x="36" y="482.25" font-size="17" fill="#333">Read the scale above the suggested</text>
+<text x="36" y="504.25" font-size="17" fill="#333">chord name. A trailing ~ means</text>
+<text x="36" y="526.25" font-size="17" fill="#333">several names fit.</text>
+<line x1="900.0" y1="290.0" x2="642.5" y2="290.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="235.0" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="257.0" r="13" fill="#d98a1f"/>
+<text x="920.0" y="263.0" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">4</text>
+<text x="942.0" y="264.0" font-size="21" font-weight="bold" fill="#222">Start at the root</text>
+<text x="916.0" y="289.0" font-size="17" fill="#333">D is at twelve o’clock. Moving</text>
+<text x="916.0" y="311.0" font-size="17" fill="#333">clockwise takes you up one</text>
+<text x="916.0" y="333.0" font-size="17" fill="#333">semitone at a time.</text>
+<line x1="900.0" y1="416.0" x2="706.25" y2="335.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="361.0" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="383.0" r="13" fill="#d98a1f"/>
+<text x="920.0" y="389.0" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">5</text>
+<text x="942.0" y="390.0" font-size="21" font-weight="bold" fill="#222">Scale positions</text>
+<text x="916.0" y="415.0" font-size="17" fill="#333">Lighter rings mark notes in the</text>
+<text x="916.0" y="437.0" font-size="17" fill="#333">scale. A red outline flags a</text>
+<text x="916.0" y="459.0" font-size="17" fill="#333">sounding note outside it.</text>
+<line x1="900.0" y1="542.0" x2="731.25" y2="380.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="487.0" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="509.0" r="13" fill="#d98a1f"/>
+<text x="920.0" y="515.0" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">6</text>
+<text x="942.0" y="516.0" font-size="21" font-weight="bold" fill="#222">Sounding notes</text>
+<text x="916.0" y="541.0" font-size="17" fill="#333">Follow the coloured discs to find</text>
+<text x="916.0" y="563.0" font-size="17" fill="#333">D, F, A and C. Together they form</text>
+<text x="916.0" y="585.0" font-size="17" fill="#333">a D minor seventh chord.</text>
+<line x1="900.0" y1="668.0" x2="712.5" y2="508.75" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="613.0" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="635.0" r="13" fill="#d98a1f"/>
+<text x="920.0" y="641.0" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">7</text>
+<text x="942.0" y="642.0" font-size="21" font-weight="bold" fill="#222">Output colours</text>
+<text x="916.0" y="667.0" font-size="17" fill="#333">Match each disc to the jack</text>
+<text x="916.0" y="689.0" font-size="17" fill="#333">letters below: A red, B green, C</text>
+<text x="916.0" y="711.0" font-size="17" fill="#333">blue and D yellow.</text>
+</svg>

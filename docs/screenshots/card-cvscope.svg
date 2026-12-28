@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 770" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="#d98a1f"/></marker></defs>
+<rect width="1260" height="770" fill="#fff"/>
+<text x="630.0" y="48" text-anchor="middle" font-size="32" font-weight="bold" fill="#222">Reading CV Scope</text>
+<text x="630.0" y="80" text-anchor="middle" font-size="18" fill="#777">Turn Motion Start to the last track page. Press Shift+Arp to edit the arpeggiator while watching the traces.</text>
+<rect x="422" y="102" width="416.0" height="616.0" rx="10" fill="#333"/>
+<image x="430" y="110" width="400.0" height="600.0" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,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"/>
+<rect x="482.5" y="225.0" width="187.5" height="12.5" fill="none" stroke="#d98a1f" stroke-width="2.5" rx="3"/>
+<rect x="687.5" y="223.75" width="72.5" height="15.0" fill="none" stroke="#d98a1f" stroke-width="2.5" rx="3"/>
+<line x1="360" y1="231.25" x2="493.75" y2="231.25" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="165.25" width="340" height="132" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="187.25" r="13" fill="#d98a1f"/>
+<text x="40" y="193.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">1</text>
+<text x="62" y="194.25" font-size="21" font-weight="bold" fill="#222">Sweep length</text>
+<text x="36" y="219.25" font-size="17" fill="#333">The number before T gives the</text>
+<text x="36" y="241.25" font-size="17" fill="#333">sweep in clock ticks. The longest</text>
+<text x="36" y="263.25" font-size="17" fill="#333">active CV loop sets the time</text>
+<text x="36" y="285.25" font-size="17" fill="#333">scale.</text>
+<line x1="360" y1="368.25" x2="508.75" y2="358.75" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="313.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="335.25" r="13" fill="#d98a1f"/>
+<text x="40" y="341.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">2</text>
+<text x="62" y="342.25" font-size="21" font-weight="bold" fill="#222">Gate state</text>
+<text x="36" y="367.25" font-size="17" fill="#333">The green trace belongs to B.</text>
+<text x="36" y="389.25" font-size="17" fill="#333">Bright sections show an open gate.</text>
+<text x="36" y="411.25" font-size="17" fill="#333">Dim sections show a closed gate.</text>
+<line x1="360" y1="494.25" x2="547.5" y2="406.25" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="439.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="461.25" r="13" fill="#d98a1f"/>
+<text x="40" y="467.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">3</text>
+<text x="62" y="468.25" font-size="21" font-weight="bold" fill="#222">Pitch and modulation</text>
+<text x="36" y="493.25" font-size="17" fill="#333">Higher traces mean higher CV</text>
+<text x="36" y="515.25" font-size="17" fill="#333">commands. A horizontal line shows</text>
+<text x="36" y="537.25" font-size="17" fill="#333">a steady value.</text>
+<line x1="360" y1="631.25" x2="508.75" y2="440.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="20" y="565.25" width="340" height="132" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="40" cy="587.25" r="13" fill="#d98a1f"/>
+<text x="40" y="593.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">4</text>
+<text x="62" y="594.25" font-size="21" font-weight="bold" fill="#222">Changing voltage</text>
+<text x="36" y="619.25" font-size="17" fill="#333">Follow the red slope on A to see</text>
+<text x="36" y="641.25" font-size="17" fill="#333">how quickly its voltage changes.</text>
+<text x="36" y="663.25" font-size="17" fill="#333">Steeper slopes mean faster</text>
+<text x="36" y="685.25" font-size="17" fill="#333">changes.</text>
+<line x1="900.0" y1="231.25" x2="743.75" y2="231.25" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="176.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="198.25" r="13" fill="#d98a1f"/>
+<text x="920.0" y="204.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">5</text>
+<text x="942.0" y="205.25" font-size="21" font-weight="bold" fill="#222">All four jacks</text>
+<text x="916.0" y="230.25" font-size="17" fill="#333">The colours match the chord</text>
+<text x="916.0" y="252.25" font-size="17" fill="#333">circle. You can follow outputs</text>
+<text x="916.0" y="274.25" font-size="17" fill="#333">from several tracks at once.</text>
+<line x1="900.0" y1="357.25" x2="628.75" y2="303.75" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="302.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="324.25" r="13" fill="#d98a1f"/>
+<text x="920.0" y="330.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">6</text>
+<text x="942.0" y="331.25" font-size="21" font-weight="bold" fill="#222">Sweep cursor</text>
+<text x="916.0" y="356.25" font-size="17" fill="#333">The vertical line moves across the</text>
+<text x="916.0" y="378.25" font-size="17" fill="#333">display as the sequence plays.</text>
+<text x="916.0" y="400.25" font-size="17" fill="#333">Each pass replaces the old traces.</text>
+<line x1="900.0" y1="483.25" x2="730.0" y2="386.25" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="428.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="450.25" r="13" fill="#d98a1f"/>
+<text x="920.0" y="456.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">7</text>
+<text x="942.0" y="457.25" font-size="21" font-weight="bold" fill="#222">Centre line</text>
+<text x="916.0" y="482.25" font-size="17" fill="#333">The faint horizontal guide marks</text>
+<text x="916.0" y="504.25" font-size="17" fill="#333">the midpoint of the DAC range. Use</text>
+<text x="916.0" y="526.25" font-size="17" fill="#333">a meter for calibration.</text>
+<line x1="900.0" y1="609.25" x2="730.0" y2="460.0" stroke="#d98a1f" stroke-width="2" marker-end="url(#dot)"/>
+<rect x="900.0" y="554.25" width="340" height="110" rx="8" fill="#fff8ec" stroke="#d98a1f" stroke-width="2"/>
+<circle cx="920.0" cy="576.25" r="13" fill="#d98a1f"/>
+<text x="920.0" y="582.25" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">8</text>
+<text x="942.0" y="583.25" font-size="21" font-weight="bold" fill="#222">Overlapping traces</text>
+<text x="916.0" y="608.25" font-size="17" fill="#333">Colours blend when outputs reach</text>
+<text x="916.0" y="630.25" font-size="17" fill="#333">the same height. Watch for the</text>
+<text x="916.0" y="652.25" font-size="17" fill="#333">lines separating again.</text>
+</svg>

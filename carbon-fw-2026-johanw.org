@@ -32,6 +32,9 @@ show them.
   chord voicing of the tracks that follow it.
 - *Overviews*: hold a menu button for a full-page menu; hold a track or
   Scene + number to see settings across all scenes or all tracks.
+- *[[#step-clipboard][Copy and paste phrases]]*: reuse a rhythm or chord progression on another
+  track or in another song. In Step Edit, use *Edit + Load* to copy and
+  *Edit + Record* to paste. Repeat at the same step to undo.
 - *Expanded Step Edit*: all note values of a step visible at once.
 - *Region editing*: change pitch, velocity, length or delay of all playing
   steps at once.
@@ -89,7 +92,7 @@ the note number in the DAW's MIDI monitor if in doubt.
 Step cells carry short horizontal strokes, one per note. Higher strokes
 mean higher pitches; strokes move right with note delay. Their width is
 fixed and does not show note length. All cells share one pitch range of at
-least two octaves, so this is a contour view, not an exact pitch ruler.
+least two octaves, so use the contour to compare relative pitches.
 
 The strokes show current pitches: Bias offsets, keyboard and CCi transpose,
 harmony (scale and root) and inversion are all taken into account. They do
@@ -102,18 +105,51 @@ bright selected cells.
 
 - When a track's Euclidean density is below 100%, the song line shows its
   =length:hits:rotation=, e.g. =16:7:3=. The hit count is the number of
-  active positions, not necessarily sounding notes.
+  active positions. Some may be empty.
 - =STR= or =PIT= at the start shows performance protection is on; =*=
   means a change is waiting for the next bar (see [[*Performance tools][Performance tools]]).
 - The track readout shows waiting values with =>=, e.g. =Tran:>+7=.
 - Short notices (Snapshot captured, Undo next bar, ...) appear here for
   two seconds.
 
+** Root Out: follow the key
+
+To play a drone or transpose another instrument, use *SYS → Root MIDI*
+with =Root Chan= and =Root Octave=, or choose a jack with =Root CV=.
+Both destinations default to Off. While running, CARBON holds the effective
+key root, including scene and Hrm changes. The chord circle identifies chords independently. Stopping playback releases the note and gate.
+
+*Root CV reserves the selected jack and gate*, taking them away from track
+playback. CV uses the octave from F♯ below middle C to F above it, regardless
+of the MIDI octave. Enable =Root Retrig= for a brief gate break on root
+changes; leave it off for a continuous gate.
+
+** Remote LCD
+
+In sequencer mode, *SYS → Remote LCD* mirrors the display over USB MIDI
+Port 2 for the [[file:tools/remote_lcd/README.md][desktop viewer]]. This global preference defaults to On and
+is saved independently of songs. Turn it Off to stop display traffic.
+Turning it On requests a full redraw. If you start the viewer later, press
+*Shift + Song Mode* while mirroring is enabled to refresh the picture
+without changing Song Mode.
+** USB CV (experimental)
+
+In sequencer mode, turn on *SYS → USB CV* to mirror the four physical CV
+commands and gates in [[file:tools/carbon-cv/README.org][CARBON USB CV for VCV Rack]]. The global setting
+defaults to Off. Connect by USB and select CARBON Port 3 in the module.
+No audio driver or MIDI note conversion is needed. Physical outputs remain
+active; musical MIDI uses Port 1 and Remote LCD can still use Port 2.
+
+The stream carries the DAC commands after glide and voice allocation. It uses private SysEx at 250 Hz plus gate changes. Congestion
+can lose updates, including short gates. A standard MIDI-CV module cannot
+decode it. See the [[file:VIRTUAL-CV.org][protocol and diagnostic receiver]] for troubleshooting.
+
 * Overviews
 
 Several long-press gestures open a full-page view over the step grid. All
-use an 800 ms hold. In every overview, *Clock closes the view*. Pressing
-another button closes it and then performs that button's normal action.
+use an 800 ms hold. *Clock closes the view*. Track views also let you
+perform while watching the display: tap Arp to toggle it when not recording,
+or double-tap Shift to leave the view.
 
 ** Menu overviews
 
@@ -141,15 +177,29 @@ unshifted Arp, MIDI and Tonality now act when you *release* them. A long
 Arp hold does not toggle the arp. Shifted presses (Shift+Arp, Shift+MIDI,
 Shift+Tonality) still act immediately.
 
-Menu sizes: Clock 21 rows, Arp 3, MIDI 22, Tonality 14, SYS 20. More
-detail: [[file:CLOCK-HELP.org][menu overview controls]].
+See also [[file:CLOCK-HELP.org][menu overview controls]].
 
 [[file:docs/screenshots/fixtures/07-sys-overview-lcda.png]]
 
-** Track overview: one track across six scenes
+** Track views: tracker, settings, chord circle and CV Scope
 
-Hold a *track button* alone for 800 ms. The track is selected immediately,
-as always; the hold adds a read-only view of that track in all six scenes.
+Hold a *track button* alone for 800 ms. A VOICE track opens the tracker:
+read the six event slots for each step, with 16 steps per page. A DRUM
+track opens the drum lanes. Turn *Motion Start* to page manually:
+
+| Track | Pages 1–4 | Page 5   | Page 6       | Page 7   |
+|-------+-----------+----------+--------------+----------|
+| VOICE | Tracker   | Settings | Chord circle | CV Scope |
+| DRUM  | Lanes     | Settings | CV Scope     | —        |
+
+#+caption: Track tracker. Read across a step to see the six event slots. The output line identifies the track's destinations.
+[[file:docs/screenshots/fixtures/27-track-tracker-lcda.png]]
+
+In Step Edit on a VOICE track, hold the selected track button repeatedly
+to cycle grid → tracker → chord circle → CV Scope → grid. Here *Start*
+moves the edit position rather than paging through views.
+
+*** Settings: one track across six scenes
 
 [[file:docs/screenshots/fixtures/05-track-overview-lcda.png]]
 
@@ -159,15 +209,49 @@ as always; the hold adds a read-only view of that track in all six scenes.
   =57~08=, means the window wraps from step 64 to step 1.
 - =Song(C)= means the scene uses the song root, C. Roots are shared by all
   tracks in a scene.
-- The current scene is highlighted. The view shows stored settings, not
-  temporary CCi or harmony overrides or values waiting for the next bar.
-- All encoders are inactive. Read-only views use grey text.
+- The current scene is highlighted. Stored settings remain visible during
+  temporary CCi or harmony overrides and while changes await the next bar.
+- Turn Motion Start to leave Settings for the next or previous page.
 
 The hold is not armed during Shift (mute), Scene (select/copy), multi-track
 selection or Scn editing, so those gestures are unchanged.
 
-On a *DRUM* track the hold opens the drum lanes instead (next section);
-turn Motion Start past page 4 to reach this settings page.
+*** Chord circle: which notes form the chord?
+
+On a VOICE track, turn *Motion Start* one click beyond Settings. The
+circle groups notes by pitch class: C in two octaves occupies one position.
+Read the key and suggested chord name in the centre. A trailing =~= means
+more than one interpretation is possible. The name is a guide only.
+
+- The bright root outline and lighter scale positions show the tonal
+  reference. A red outline flags a note outside the scale.
+- Orange indicates MIDI notes. On CV routes, matching notes take the
+  colour of their output. If two jacks share a pitch class, the earlier
+  jack supplies the colour. Use CV Scope to follow both voices separately.
+- In Step Edit, the circle shows the step you are editing. Try moving one
+  note and watching the chord name change. Dim conditional notes and =(+)=
+  indicate possible additions. The name uses the unconditional notes.
+
+[[file:docs/screenshots/card-chordcircle.svg]]
+
+#+caption: MIDI view. Read the orange notes against the scale, without a jack assignment.
+[[file:docs/screenshots/fixtures/30-chord-dial-midi-lcda.png]]
+
+*** CV Scope: follow the four outputs
+
+Turn *Motion Start* to the last track page. The scope shows *all four*
+jack commands across tracks. A bright trace means gate high;
+a dim trace means gate low. Colours mix where traces coincide. A pitch can
+continue gliding after its gate closes. Use a meter to measure the analogue outputs.
+
+[[file:docs/screenshots/card-cvscope.svg]]
+
+The sweep follows the longest unmuted CV-routed track cycle, falling back
+to one bar. The number before =T= is its duration in clock ticks. Try
+changing glide on one voice and watching its slope over successive sweeps.
+In the track view, press *Shift+Arp* to change Arp settings without hiding
+the traces. Use *Start* to select and *Length* to edit. Press *Shift+Arp*
+again before using Start to change pages.
 
 ** Drum lanes: one DRUM track as a drum grid
 
@@ -218,7 +302,14 @@ square on the step where it will be written:
 
 Hold *Scene first*, then hold a *number* for 800 ms. The number selects
 that scene immediately, as always (Scene Sync still decides when playback
-changes). The hold then shows the scene's settings for all six tracks:
+changes). The hold opens the whole-scene tracker. Read across a step to
+compare the six tracks. Follow each track's playhead separately: the tracks
+can run at different rates and loop over different ranges.
+
+[[file:docs/screenshots/card-songtracker.svg]]
+
+Turn *Motion Start* through the four pages of steps to reach the scene's
+settings for all six tracks:
 
 [[file:docs/screenshots/fixtures/06-scene-overview-lcda.png]]
 
@@ -239,6 +330,72 @@ from the compact grid to open the expanded event display. On VOICE tracks,
 track holds preserve that lower display (or the compact mini-grids) while
 cycling the upper view, including the return to the grid. To use performance controls such as
 track Gate Time, leave Step Edit first, then hold the track button.
+
+** Copy and paste phrases between tracks and songs
+:PROPERTIES:
+:CUSTOM_ID: step-clipboard
+:END:
+
+*Copy follows the motion window. Paste follows the Step Edit cursor.*
+Use this to repeat a bass line, try a drum pattern on another track or
+bring a favourite phrase into a new song.
+
+Set *Motion Start* and *Length* on the source track, then enter Step Edit.
+For each command, hold *Edit* and tap the second button before the view
+changes (800 ms).
+
+| Command    | Gesture       | Result                                      |
+|------------+---------------+---------------------------------------------|
+| Copy       | Edit + Load   | Store the entire motion window.             |
+| Paste      | Edit + Record | Replace steps starting at the cursor.       |
+| Undo paste | Edit + Record | Repeat at the same step to restore the original range. |
+
+*Quick undo:* keep Edit held and tap Record a second time, or release both
+buttons and repeat Edit + Record. Do this before moving the cursor, editing
+or changing songs. Previously empty steps become empty again. The copied
+phrase stays available, so you can try a different destination.
+
+*** Try it: copy steps 33–35 to the beginning of track 1
+
+1. On track 1, set Motion Start to 33 and Length to 3. Enter Step Edit.
+2. Press *Edit + Load*. Look for =Copied T1 33-35=.
+3. Release Edit. Turn *Motion Start* to select step 1. This also leaves
+   Region if it was active.
+4. Press *Edit + Record*. Look for =Pasted T1 01-03=. The source at 33–35
+   remains in place. To reverse the paste, repeat the gesture and check
+   for =Undone T1 01-03=.
+5. To play the copy, leave Step Edit and set Motion Start to 1.
+
+*** What travels with the phrase?
+
+All six event slots, conditions, delays and ratchets travel together on
+VOICE and DRUM tracks. *Empty steps overwrite destination steps too*,
+preserving rests. Copy and paste both wrap from step 64 to step 1. Source
+and destination may overlap. The destination keeps its track settings and
+motion window. Steps are shared across scenes.
+
+To reuse the phrase in another song, release Edit after copying, load the
+other song normally, select a track and enter Step Edit. Choose the first
+destination step and paste. The clipboard lasts until the next copy or
+power-off.
+
+** Three ways to inspect the same edit
+
+Use the tracker to find the event slot, the circle to check the chord and
+CV Scope to see what reaches the jacks. Changing views does not commit or
+undo an edit.
+
+#+caption: In the editable tracker each column is an event slot. A question mark marks a conditional note.
+[[file:docs/screenshots/fixtures/28-step-edit-tracker-lcda.png]]
+
+#+caption: Chord circle in Step Edit. The circle follows the selected step during playback.
+[[file:docs/screenshots/fixtures/32-step-edit-chord-dial-lcda.png]]
+
+#+caption: A probability condition makes B optional. The dim B is not part of the chord name.
+[[file:docs/screenshots/fixtures/33-chord-dial-prb-lcda.png]]
+
+#+caption: CV Scope in Step Edit. The edit position can move while the sweep continues to show actual output commands.
+[[file:docs/screenshots/fixtures/36-step-edit-cv-scope-lcda.png]]
 
 ** Unison notes on CV tracks
 
@@ -522,7 +679,7 @@ read *left to right*, and the order matters:
 
 [[file:docs/screenshots/step-anatomy.svg]]
 
-Ratchet and the shared step delay belong to the whole step, not to a slot.
+Ratchet and the shared step delay apply to all slots on the step.
 
 ** Four families of events
 
@@ -580,7 +737,7 @@ together, about one time in four.
 [[file:docs/screenshots/card-euc.svg]]
 
 Euc A:B triggers on A of every B *loops* of the track's motion window,
-spread as evenly as possible. It counts loops, not steps: Euc 1:4 on a
+spread as evenly as possible. For example, Euc 1:4 on a
 fill step plays the fill every fourth time through the pattern. There are
 28 pairs from 1:2 to 7:8. Rotation shifts which loops trigger. This is
 separate from Euclidean density, which thins out steps (see
@@ -601,8 +758,8 @@ on whether the first phrase played.
 Exact rule: "last time" means the most recent visit on this track that
 checked at least one Prb, Euc or Pre. It counts as triggered if any of them
 triggered, even if a later one failed. Scn and !Pr never count. Pre and
-!Pr read the result from before the current visit, not from conditions to
-their left on the same step. Reset clears the result to "not triggered".
+!Pr read the result from before the current visit. Conditions earlier on
+the same step leave that reading unchanged. Reset clears the result to "not triggered".
 
 *** Scn: scene gate
 
@@ -647,7 +804,7 @@ CCi changes a setting of the tracks that use *this* track as Bias Track,
 without sending anything to MIDI or CV. The value holds until another CCi
 changes it, and clears on song load, scene change and transport reset. It
 never changes the saved settings of the target track. *Exception: CCi 36
-is a trigger that rewrites actual step events*, not a temporary override.
+rewrites the step events themselves*.
 
 | CCi | Changes         | CCi | Changes             |
 |-----+-----------------+-----+---------------------|
@@ -689,8 +846,7 @@ changes, the others follow.
 - Transpose: 0 to 5 rotations. Each rotation moves the lowest note up an
   octave above the rest: C-E-G becomes E-G-C, then G-C-E.
 - Length/Value: Compact On keeps the new bass and pulls the other notes down
-  to within an octave above it. Compact is octave compression, not voice
-  leading.
+  to within an octave above it. This compresses the chord into one octave.
 - Inv works on any group of notes; it does not recognise chords or scales.
   Live input, drum tracks and arp tracks are not re-voiced.
 
@@ -756,7 +912,7 @@ not capture Undo. Recording/arming and song I/O inhibit mutation. Playback
 already scheduled on the trigger tick is unaffected. The engine processes
 one candidate step per millisecond across all targets; repeated requests
 for a busy target coalesce. Stop, reset and scene changes cancel remaining
-work, not changes already made.
+work. Completed changes remain in place.
 
 *** Magic Notes
 
@@ -764,7 +920,7 @@ Under Tonality, after Magic Chance, set *Magic Notes* for the song. Auto
 uses the widest pitch CV group assigned to each selected VOICE track:
 four notes for AAAA, two for a paired group, otherwise one. Choose 1–6
 for a fixed count, including on MIDI tracks. DRUM stays at one. Magic
-Chance selects whole steps, not individual notes. Magic draws distinct
+Chance selects whole steps. Magic draws distinct
 pitches within Magic Range; a narrow range limits the count. Subsequent
 scale processing may merge pitches.
 
@@ -827,6 +983,9 @@ Hold Arp to open its menu. Hold or sequence C E G, choose Up 1 at 1/16,
 set =Arp Rhythm= to =Mute=, then reduce =Euc Hits= from 16/16 to 8/16.
 Try =Hit= instead, or turn =Euc Rotation= one click to move the hits later.
 
+#+caption: Arp overview with seven hits in sixteen intervals, rotation two and Cascade distribution. Rhythm belongs to the scene; distribution applies across scenes.
+[[file:docs/screenshots/fixtures/37-arp-overview-lcda.png]]
+
 In the track CV Scope display, press *Shift+Arp* to open the Arp menu
 without leaving the curves. Turn *Start* to select a parameter and *Length*
 to change it. Press *Shift+Arp* again to return to page navigation.
@@ -842,7 +1001,7 @@ Hit            C . E . G . C .
   allowed interval to advance. Native Repeat rests still apply; a group
   of simultaneous Repeat notes passes or rests together. Chord bypasses it.
 - =Euc Length= counts 1–64 Arp intervals, independent of the held chord and
-  track motion. =Euc Hits= counts permitted intervals, not a percentage.
+  track motion. =Euc Hits= counts permitted intervals.
   Zero silences attacks; full passes all. Shortening caps Hits and wraps
   Rotation; increasing Length keeps Hits. Rotation wraps within the cycle.
 - Settings are saved per scene and track. Defaults: Off, 16/16, rotation 0.
@@ -854,11 +1013,26 @@ Hit            C . E . G . C .
 - A rest ends the preceding Arp articulation and cancels unheard delays.
   Humanize and Bias glide (CCi 34/35) apply to permitted attacks as usual.
   Shift+Pattern, Shift+Transpose and CCi 28/29 still mask sequencer input.
+** Try it: one chord, four different rhythms
+
+Route a VOICE track exclusively to a four-voice pitch group (=AAAA=).
+Hold C E G B, choose Up 2 at 1/16 and set Euc Length 16, Hits 7 and
+Rotation 2. Start with short envelopes so you can hear the attacks.
+
+1. Choose *Mute + Rotate*. Listen to the pitches skipped during rests.
+2. Switch to *Hit*. The gaps stay in place, but the next permitted attack
+   now plays the next pitch in sequence.
+3. Switch to *Cascade*. Watch CV Scope: pitches shift at each accepted
+   attack, but the secondary gates fire less often. Neither Mute nor Hit
+   advances the Cascade gate pattern during a rest.
+4. Lengthen the envelope releases and try a quarter-note glide. Listen for
+   a voice changing pitch while its previous articulation is still fading.
+
 ** CV Distribution — Rotate and Cascade
 
 Hold Arp and select =CV Distribution= (=CV Distrib.= in the short menu).
 In track CV Scope, use Shift+Arp, Start to select and Length to change.
-The setting is saved per track for the whole song, not per scene.
+The setting is saved per track and applies across all scenes.
 
 - =Normal= (default) keeps first-free allocation and glide voice leading.
 - =Rotate= sends each ordinary melodic Arp attack to the next free pitch
@@ -892,14 +1066,21 @@ C    - - C E G B C E
 D    - - - C E G B C
 #+end_example
 
-Rests extend the delay without shifting. All populated gates retrigger,
-even for repeated pitches. A shared Note Off ends the articulation, not
-history. Allow time for the retrigger gap: very short gates can expire
+Every accepted attack shifts all populated pitch targets, even on jacks
+whose gates stay low. Gates repeat this staggered eight-attack pattern:
+#+begin_example
+Attack   1  2  3  4  5  6  7  8
+Gates    A AB AC AB AD AB AC AB
+#+end_example
+Letters indicate usable voices in group order, skipping Root. Two-voice
+groups use only A and B. Rests do not advance the pattern; repeated
+attacks count. A shared Note Off closes the gates. Pitch history remains
+available for the next attack. Allow time for the retrigger gap: very short gates can expire
 before the next rise. An occupied or pedal-held voice blocks the whole
 shift until free. Restart rules are the same as Rotate.
 
 CCi 34/35 apply to the entire new shift. Each jack glides from its own
-voltage, not its neighbour's. Try A for pitch, B for cutoff, C for folding
+current voltage. Try A for pitch, B for cutoff, C for folding
 and D for delay feedback. Attenuate modulation as needed.
 
 ** Chord mode
@@ -923,7 +1104,7 @@ pitches of the selected arp program.
 
 - The first note sets velocity; length is the step length times Track Gate.
   Note lengths, delays, ratchets and Arp Gate are ignored.
-- Chord is triggered by the sequencer only, not by held keys. Inv, Gli and
+- Chord is triggered by the sequencer alone. Inv, Gli and
   Humanize do not apply to generated chords.
 - In Straight mode Chord follows 1/1 and waits for the next bar. CC26 and
   CCi26 cannot select Chord.
@@ -1022,7 +1203,7 @@ Channel 10 addresses the selected tracks; channels 11--16 address Tracks
 
 CC 28 and 29 change stored scene settings (saving keeps them). CC 30--33
 are temporary like Hrm and Inv events, and do not pass on to Bias
-followers. Values for CC 30--33 are choices, not proportional. Send CC 30
+followers. CC 30--33 select discrete values. Send CC 30
 then CC 31 before the note they should affect.
 
 | Value | Scale      | Value | Scale       |
@@ -1059,8 +1240,8 @@ From the CARBON folder:
    =./carbon view song12-new.json --track 3=
 4. Upload: =./carbon upload song 12 song12-new.json=, then LOAD the song.
 
-Validation checks that the file is a correct song, not that the music is
-what you asked for. Listen before you rely on it. Upload saves a recovery
+Validation checks the song file structure. Listen to the result before
+you rely on it. Upload saves a recovery
 copy of the replaced song first, and always asks you to confirm by typing,
 so nothing reaches the CARBON without your approval. The [[file:tools/carbon-backup/README.md][host-tool guide]]
 describes the JSON format and what to tell an assistant.

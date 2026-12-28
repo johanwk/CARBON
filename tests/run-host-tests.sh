@@ -175,8 +175,8 @@ echo 'Virtual CV framing and receiver tests passed'
 sh tools/screenshots/render.sh "$TMP/screens" both >/dev/null
 for lcd in lcda lcdb; do
     set -- "$TMP/screens/"*"-$lcd.png"
-    if [ "$#" -ne 36 ]; then
-        echo "Expected 36 screenshots for $lcd, got $#" >&2
+    if [ "$#" -ne 37 ]; then
+        echo "Expected 37 screenshots for $lcd, got $#" >&2
         exit 1
     fi
 done

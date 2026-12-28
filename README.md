@@ -9,12 +9,22 @@ harmony. Screens are rendered from example data by CARBON's display code.
 Unofficial firmware for the Kilpatrick Audio CARBON hardware sequencer.
 Not an official Kilpatrick Audio release. Installation is at your own risk.
 
-**Community release candidate:** `community-1.39-rc1`, System identity
+**Current working build:** `1.40-jwk-rc1` — [draft release notes](RELEASE-NOTES-1.40.org).
+Use the included backup tool for 1.40 songs. Preserve older backups.
+
+**Previous community release candidate:** `community-1.39-rc1`, System identity
 `1.39-jwk-rc1`. See the [fork releases page](https://github.com/johanwk/CARBON/releases)
 for the binary, checksum and build record. This prerelease invites wider
 real-world testing; it is not a claim of exhaustive production validation.
 Official updater binaries do not contain these community additions.
 What changed since 1.38 RC2 (tracker views, editable tracker, Rec Timing): [release notes](RELEASE-NOTES.org).
+
+## New in 1.40: copy and paste across songs
+
+In Step Edit, **Edit + Load** copies the track’s motion window. Choose a
+step on any track, even in another song, and press **Edit + Record** to
+paste. Keep Edit held and tap Record again to undo. The clipboard keeps
+the phrase until you copy again or power off.
 
 ## What it adds
 
@@ -141,7 +151,7 @@ songs; faithful downgrade of 1.38/1.39 songs is not supported.
   and [polyphonic voice-leading glide](CV-VOICE-LEADING.org) in AABC, AABB and AAAA.
 - Grid strokes preview current state, not future probability or automation.
 - Songs using Arp Speed Chord need 1.38 or later. Host tools support 1.38
-  and 1.39 (schema5). 1.39 does not change the song format.
+  through 1.40 (schema5). Preserve the source image for Arp extensions.
 - Known issue: CV pairing AABB may drive the wrong jacks for pair B (see
   KNOWN-ISSUES.org).
 - Drum names and the drum CV map follow General MIDI, a weak default that
