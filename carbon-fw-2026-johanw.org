@@ -30,8 +30,15 @@ show them.
   other tracks.
 - *Bias tracks that steer harmony*: one track can change scale, root and
   chord voicing of the tracks that follow it.
-- *Overviews*: hold a menu button for a full-page menu; hold a track or
-  Scene + number to see settings across all scenes or all tracks.
+- *Trackers and overviews*: hold a VOICE track button to see its six event
+  slots, or hold Scene + a number to compare all six tracks. Turn Motion
+  Start to browse pages and settings. Hold a menu button for a full-page menu.
+- *Chord circle*: see the notes against the scale and read a suggested
+  chord name during playback or while editing a step.
+- *CV Scope*: follow all four CV curves and gate states. Press Shift+Arp
+  in the track scope to adjust the arpeggiator while watching the traces.
+- *Polyphonic CV*: use voice leading and independent curved glides to move
+  smoothly between chords. Root Out can follow the key over MIDI or CV.
 - *[[#step-clipboard][Copy and paste phrases]]*: reuse a rhythm or chord progression on another
   track or in another song. In Step Edit, use *Edit + Load* to copy and
   *Edit + Record* to paste. Repeat at the same step to undo.
@@ -40,13 +47,19 @@ show them.
   steps at once.
 - *Timing*: Euclidean density and rotation, bar-relative step lengths
   (1/3, 1/5, ...), individual note delays.
-- *More music in 64 steps*: with individual note delays, one step can hold
-  several notes at different times. A pattern can carry far more musical
-  detail than 64 steps suggest, so longer pieces fit on CARBON than you
-  might expect.
+- *More music in 64 steps*: stagger several notes within a single step
+  using individual note delays.
+- *Euclidean Arp*: set Length, Hits and Rotation. Mute advances the pitch
+  sequence through rests; Hit waits for the next permitted attack.
+- *Arp CV Distribution*: Rotate spreads attacks across jacks. Cascade
+  shifts pitches along the group while staggered gates give each voice
+  its own rhythm.
+- *Arpeggiator Chord mode*: play generated chords with all notes together.
 - *Performance*: next-bar timing and pitch protection, a whole-song RAM
   snapshot, one-level undo and Humanize.
-- *Arpeggiator Chord mode* for simultaneous generated chords.
+- *CARBON USB CV for VCV Rack*: patch four CV and gate pairs over USB MIDI
+  Port 3 using individual or polyphonic outputs.
+- *Remote LCD*: mirror CARBON's display on a computer over USB MIDI Port 2.
 - *Host tools* for backup, JSON editing and MIDI import.
 
 No original feature has been removed. Original step-length entries, arp
